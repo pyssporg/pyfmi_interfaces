@@ -21,4 +21,4 @@ Because all six derive from the same reduction, they present one variable set, n
 
 `.fmu` packaging is deliberately not a representation. It takes an already generated modelDescription and a built binary and wraps them into an archive; it is the caller's separate step, and this package writes no archive itself (`INFO-008`).
 
-The promise is peer status and a shared input, not identical content: each representation exposes what its target format can carry. Registration, naming, and listing order are `INFO-023`'s, and evidence that the representations agree is `TEST-002`'s.
+The promise is peer status and a shared input, not identical content: each representation carries what its format can. `INFO-023` owns registration, naming, and order; `TEST-002` the evidence of agreement; `CP-006` why each form serves a distinct consumer.
