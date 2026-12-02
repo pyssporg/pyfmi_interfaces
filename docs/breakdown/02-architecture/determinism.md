@@ -19,14 +19,13 @@ stored bytes and guids.
 
 Reproducibility is a designed property, not an accident of the environment.
 Every input that would otherwise vary is pinned before an exporter runs: the
-identity guid is derived rather than ambient, the generation clock is an explicit
-parameter with a fixed default rather than a wall-clock read, and archive
-metadata is normalized so filesystem mtimes and modes never leak into the bytes.
-Given the same reduction and the same clock, the output is byte-identical,
-archive included.
+identity guid is derived rather than ambient, with the derivation owned by
+`INFO-005`; the generation clock is an explicit parameter with a fixed default
+rather than a wall-clock read; and archive metadata is normalized so filesystem
+mtimes and modes never leak into the bytes. Given the same reduction and the
+same clock, the output is byte-identical, archive included.
 
 Failure: any unpinned input — an ambient clock, an identifier read from the
 environment, or unstamped archive metadata — makes the output non-reproducible.
-
-The guid and clock derivation is owned by `INFO-005`, archive normalization by
-`INFO-010`, and the proof that these hold by `TEST-002`.
+Archive normalization is `INFO-010`'s, and `TEST-002` is the evidence that these
+hold.

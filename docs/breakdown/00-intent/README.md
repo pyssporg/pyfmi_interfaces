@@ -1,3 +1,3 @@
 # Intent
 
-This folder is the entry point to why `pyfmi_interfaces` exists. It records the intent, the commitments the library makes, and the work it refuses; read it first before relying on any behaviour. Enter through `INDEX.md` to open the leaf that owns the concern.
+This folder holds the project's reason to exist: the purpose it serves, the principles every change must keep, and the boundary it will not cross. Read it first, because every lower layer is judged against what is stated here. Enter through `INDEX.md` to open the node that owns the concern you need.

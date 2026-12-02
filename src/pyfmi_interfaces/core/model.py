@@ -202,6 +202,44 @@ class Reduction:
     generation_tool: str | None = None
 
 
+def check_unique(reduction: Reduction) -> None:
+    """Refuse a reduction whose component-qualified keys are ambiguous.
+
+    The index keys on ``(component, variable name)`` and
+    ``(component, value_reference)``; a duplicate component name would also make
+    the component itself ambiguous. Every ambiguity is a ``ValueError`` naming
+    the offender, raised before anything is written.
+    """
+    seen_components: set[str] = set()
+    for component in reduction.components:
+        if component.name in seen_components:
+            raise ValueError(
+                f"duplicate component name {component.name!r}: component names "
+                "must be unique across the reduction"
+            )
+        seen_components.add(component.name)
+
+        names: set[str] = set()
+        for variable in component.variables:
+            if variable.name in names:
+                raise ValueError(
+                    f"duplicate variable name {variable.name!r} in component "
+                    f"{component.name!r}: variable names must be unique within "
+                    "a component"
+                )
+            names.add(variable.name)
+
+        references: set[int] = set()
+        for variable in component.variables:
+            if variable.value_reference in references:
+                raise ValueError(
+                    f"duplicate value_reference {variable.value_reference!r} "
+                    f"in component {component.name!r}: value references must be "
+                    "unique within a component"
+                )
+            references.add(variable.value_reference)
+
+
 def select_component(reduction: Reduction, name: str) -> Component:
     """Return the exported component named ``name``.
 

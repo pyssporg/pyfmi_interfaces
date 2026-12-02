@@ -2,7 +2,7 @@
 id: CP-002
 type: capability
 title: Variable model
-summary: The caller's reduction fixes one variable set, and every representation presents the same names, types, causality, and starts for it.
+summary: The caller's reduction fixes one variable set, and every representation presents the same names, types, causality, and starts; regeneration cannot add, drop, or rename a variable.
 date: 2026-12-02
 status: current
 ---
@@ -15,15 +15,8 @@ An integrator building the input reduction uses this node to know that the artif
 
 ---
 
-A caller-built `Reduction` fixes one variable set before any artifact is written;
-no representation adds, drops, or renames a variable. Every output presents those
-variables with the same names, types, causality, and starts, and value references
-are unique within each component.
+A caller-built `Reduction` fixes one variable set before any artifact is written; no representation adds, drops, or renames a variable, and regeneration cannot. Every output presents those variables with the same names, types, causality, and starts, and value references are unique within each component. The registry seam checks that uniqueness before any file is written, so a colliding request fails rather than producing divergent artifacts.
 
-The set covers typed parameters, fixed lists expanded to scalars, port fields
-under dotted names, discrete non-Real values, and inputs that carry a neutral
-start while outputs omit one. A producer may also supply each variable's `unit`
-and `initial`; both pass through to the FMI document verbatim and are never
-authored or inferred here. How that set is composed and numbered is the input
-model's design (`INFO-003`); the generated header's first-use order is
-`INFO-006`'s.
+A producer may supply each variable's `unit` and `initial`; both pass through to the FMI document verbatim and are never authored or inferred here. How the set is composed and numbered is the input model's design (`INFO-003`), and the generated header's first-use order is `INFO-006`'s.
+
+It fails if the same reduction yields a different variable name, type, causality, start, or value reference on regeneration.

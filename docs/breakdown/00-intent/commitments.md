@@ -2,7 +2,7 @@
 id: INFO-017
 type: info
 title: Commitments
-summary: One source of truth, outputs never inputs, reproducible output, generated plumbing not model behaviour, and no build or packaging step.
+summary: One source of truth, outputs never inputs, reproducible output, generated plumbing not model behaviour, and no build step with packaging delegated upstream.
 date: 2026-12-02
 status: current
 ---
@@ -25,5 +25,7 @@ Five principles bind every change; breaking one needs a vision edit.
   produce byte-identical artifacts.
 - **Generate plumbing, not model behaviour.** The runtime is generated;
   equations, integration, and event logic stay with the implementer.
-- **Do not build or package.** The package writes sources and artifacts; it
-  never compiles them or writes an archive.
+- **Do not build; package upstream.** The package writes sources and artifacts;
+  it never compiles them, produces a binary, or writes the `.fmu` archive
+  itself. `pyfmi package` delegates archive assembly to `pyssp_standard`'s `FMU`
+  facade.

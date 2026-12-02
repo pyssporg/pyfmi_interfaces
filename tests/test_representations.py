@@ -8,6 +8,8 @@ registration, and the validation that prevents partial output.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -111,6 +113,36 @@ def _reduction() -> Reduction:
     )
 
 
+def _duplicate_component_reduction() -> Reduction:
+    component = _reduction().components[0]
+    return replace(
+        _reduction(),
+        components=(component, replace(component, doc="Duplicate.")),
+    )
+
+
+def _duplicate_variable_reduction() -> Reduction:
+    component = _reduction().components[0]
+    variables = (*component.variables, replace(component.variables[0], index=99))
+    return replace(
+        _reduction(),
+        components=(replace(component, variables=variables),),
+    )
+
+
+def _duplicate_value_reference_reduction() -> Reduction:
+    component = _reduction().components[0]
+    variables = (
+        component.variables[0],
+        replace(component.variables[1], value_reference=0),
+        component.variables[2],
+    )
+    return replace(
+        _reduction(),
+        components=(replace(component, variables=variables),),
+    )
+
+
 def test_representations_are_registered_in_fixed_order():
     assert [item.name for item in representations()] == BUILTIN_NAMES
 
@@ -176,6 +208,66 @@ def test_export_all_validates_every_name_before_writing(tmp_path: Path):
         export_all(_reduction(), tmp_path, names=["sysml", "nope"])
 
     assert not (tmp_path / "sysml").exists()
+
+
+@pytest.mark.parametrize(
+    ("make_reduction", "message"),
+    [
+        (_duplicate_component_reduction, r"duplicate component name 'Scale'"),
+        (
+            _duplicate_variable_reduction,
+            r"duplicate variable name 'gain' in component 'Scale'",
+        ),
+        (
+            _duplicate_value_reference_reduction,
+            r"duplicate value_reference 0 in component 'Scale'",
+        ),
+    ],
+    ids=["component", "variable", "value-reference"],
+)
+def test_export_refuses_an_ambiguous_reduction_before_writing(
+    tmp_path: Path,
+    make_reduction: Callable[[], Reduction],
+    message: str,
+):
+    with pytest.raises(ValueError, match=message):
+        export(make_reduction(), tmp_path, representation="sysml")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("make_reduction", "message"),
+    [
+        (_duplicate_component_reduction, r"duplicate component name 'Scale'"),
+        (
+            _duplicate_variable_reduction,
+            r"duplicate variable name 'gain' in component 'Scale'",
+        ),
+        (
+            _duplicate_value_reference_reduction,
+            r"duplicate value_reference 0 in component 'Scale'",
+        ),
+    ],
+    ids=["component", "variable", "value-reference"],
+)
+def test_export_all_refuses_an_ambiguous_reduction_before_writing(
+    tmp_path: Path,
+    make_reduction: Callable[[], Reduction],
+    message: str,
+):
+    with pytest.raises(ValueError, match=message):
+        export_all(make_reduction(), tmp_path, names="sysml")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_unique_reduction_still_exports_through_both_seams(tmp_path: Path):
+    single = export(_reduction(), tmp_path / "one", representation="sysml")
+    everything = export_all(_reduction(), tmp_path / "all", names="sysml")
+
+    assert single == [tmp_path / "one" / "Demo.sysml"]
+    assert everything == {"sysml": [tmp_path / "all" / "sysml" / "Demo.sysml"]}
 
 
 def test_export_rejects_an_unknown_representation(tmp_path: Path):

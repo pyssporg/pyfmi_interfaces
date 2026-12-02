@@ -16,10 +16,7 @@ from pathlib import Path
 
 import pytest
 
-try:  # Python 3.11+
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10 runtime without tomllib
-    import tomli as tomllib
+import tomllib
 
 pytestmark = pytest.mark.static
 

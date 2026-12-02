@@ -2,7 +2,7 @@
 id: INFO-003
 type: info
 title: Interface reduction
-summary: core/ owns the interface model; a caller constructs one Reduction, and this leaf owns how its types compose the variable set, with identity and registry rules owned elsewhere.
+summary: core/ owns the interface model; a caller constructs one Reduction, and this leaf owns how its types compose the variable set, with dispatch and guid derivation owned elsewhere.
 date: 2026-12-02
 status: current
 ---
@@ -17,27 +17,21 @@ supplies a partial model or a second derivation.
 
 ---
 
-`core/` owns the interface model, and that model is the only input exporters accept: a
-caller constructs one `Reduction` and hands it to the registry; no module builds
-or imports one for the caller. The public types
-compose that input — `Component`, `PortGroup`, `Field`, and `Variable` describe
-structure, `ExportIdentity` and `Experiment` carry identity and an optional
-experiment, and `Reduction` is the assembled value.
+`core/` owns the interface model, the only input exporters accept: a caller
+constructs one `Reduction` and hands it to the registry; nothing builds one for
+the caller. `Component`, `PortGroup`, `Field`, and `Variable` describe structure;
+`ExportIdentity` and `Experiment` carry identity and experiment; `Reduction` is
+the assembled value. Cross-representation agreement is `CP-002`'s.
 
-The variable set is fixed when the reduction is built. Parameters are typed
-values with a fixed start; fixed lists expand to one scalar per element; ports
-contribute one variable per field named `<port>.<field>`, except a scalar `value`
-member that takes the port name; `in`, `inout`, and undirected ports are inputs
-and `out` is an output; Integer, Boolean, and String are discrete and only Real
-is continuous; inputs carry a neutral start and outputs omit one; value
-references are unique within a component and restart at zero per component.
+The set is fixed at build time. Parameters are typed with a start; fixed lists
+expand to one scalar per element; ports contribute one variable per field named
+`<port>.<field>`, except a scalar `value` member that takes the port name; `in`,
+`inout`, and undirected ports are inputs, `out` an output; Integer, Boolean, and
+String are discrete, only Real continuous; inputs carry a neutral start, outputs
+omit one. Value references restart at zero per component and stay unique; the
+registry refuses duplicates before writing.
 
-The types also carry producer-supplied passthrough values: `Variable` has optional
-`unit` and `initial`, `Component` has extra interface `capabilities` and an
-optional `initial_unknowns` index override, and `Reduction` has an optional
-`generation_tool`. These are emitted verbatim for callers that supply them and
-never authored or invented by this package; their defaults leave existing
-reductions unchanged.
-
-The product requirement is `CP-002`; registry dispatch is `INFO-023`; identity
-and clock are `INFO-004`.
+Producer-supplied values pass through, never authored here: `Variable`'s optional
+`unit` and `initial`, `Component`'s interface `capabilities` and optional
+`initial_unknowns` override, and `Reduction`'s optional `generation_tool`.
+Dispatch is `INFO-023`'s; guid and clock derivation are `INFO-005`'s.

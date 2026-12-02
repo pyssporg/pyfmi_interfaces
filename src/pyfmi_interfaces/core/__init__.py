@@ -27,6 +27,7 @@ from pyfmi_interfaces.core.model import (
     PortGroup,
     Reduction,
     Variable,
+    check_unique,
     select_component,
 )
 from pyfmi_interfaces.core.representation import (
@@ -71,6 +72,7 @@ __all__ = [
     "Representation",
     "Variable",
     "c_type",
+    "check_unique",
     "component_guid",
     "export",
     "export_all",

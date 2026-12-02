@@ -1,3 +1,3 @@
 # Architecture
 
-This folder explains how the package is built. It records the module decomposition, the caller-built Reduction input, the export registry, the determinism rules, the external import policy, and the dependency pins and limits that follow from them. Enter through `INDEX.md` to open the module or concern you need.
+This folder explains how `pyfmi_interfaces` is designed: the decomposition that keeps one input, the bounds that keep output reproducible and portable, and the seams that let each representation stay independent. It explains the design behind the product promises rather than restating them. Enter through `INDEX.md` to open the leaf that owns the concern.
