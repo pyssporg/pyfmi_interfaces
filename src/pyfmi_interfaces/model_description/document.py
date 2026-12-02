@@ -50,10 +50,11 @@ from pyfmi_interfaces.core import (
     select_component,
 )
 from pyfmi_interfaces.core.annotations import Annotation, AnnotationError
-from pyfmi_interfaces.core.identity import format_generation_time, resolve_guid
-
-#: FMI version emitted for every generated document.
-FMI_VERSION = "2.0"
+from pyfmi_interfaces.core.identity import (
+    FMI_VERSION,
+    format_generation_time,
+    resolve_guid,
+)
 
 #: ``generationTool`` stamped into every document.
 GENERATION_TOOL = "pyfmi_interfaces tooling"

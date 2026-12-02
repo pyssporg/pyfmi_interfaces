@@ -21,7 +21,7 @@ The suite is organized by fault, not module. Five levels run under `python -m py
 | --- | --- | --- |
 | `static` | policy that holds without executing: layering, the input rule, dependency shape, facade, deprecated import name | `test_layering.py`, `test_import_shim.py` |
 | `unit` | one object's behaviour: the bundled FMI 2.0 headers, component selection, frozen export identity | `test_headers.py`, `test_interface_model.py` |
-| `component` | one generated representation: modelDescription bytes, archive layout, the SysML view, the Python model round-trip | `test_model_description.py`, `test_package.py`, `test_python_model.py`, `test_sysml.py` |
+| `component` | one representation: modelDescription bytes, archive layout, the SysML view, the typed Python loader/index and a core-free import | `test_model_description.py`, `test_model_interface_import.py`, `test_package.py`, `test_python_model.py`, `test_sysml.py` |
 | `contract` | two directions must agree; detail is `TEST-002` | `test_model_description_annotations.py`, `test_reduction_inputs.py`, `test_representations.py` |
 | `system` | the CLI and example end to end: parsing, exit codes, files one `pyfmi package` writes, and the example against its checked-in artifacts | `test_cli.py`, `test_examples.py` |
 

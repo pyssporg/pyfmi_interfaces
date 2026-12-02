@@ -141,12 +141,13 @@ def test_every_emitter_accepts_a_reduction(tmp_path: Path) -> None:
     assert "Demo_Scale_fmi.cpp" in [path.name for path in runtime]
     assert "Demo_Scale_model.cpp" in [path.name for path in runtime]
     assert "Scale_Interface.mo" in [path.name for path in modelica]
-    assert [path.name for path in python] == ["Demo.py"]
+    assert [path.name for path in python] == ["Demo.py", "Demo.json"]
     assert [path.name for path in sysml] == ["Demo.sysml"]
 
     python_text = python[0].read_text(encoding="utf-8")
-    assert "def reduction()" in python_text
-    assert "from pyfmi_interfaces.core import" in python_text
+    assert "def model_interface() -> ModelInterface:" in python_text
+    assert "from pyfmi_interfaces.model_interface import" in python_text
+    assert "from pyfmi_interfaces.core" not in python_text
 
     sysml_text = sysml[0].read_text(encoding="utf-8")
     assert "part def Scale" in sysml_text

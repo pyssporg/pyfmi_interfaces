@@ -13,6 +13,9 @@ from datetime import datetime, timezone
 
 from pyfmi_interfaces.core.model import ExportIdentity
 
+#: FMI version emitted for every generated document and interface view.
+FMI_VERSION = "2.0"
+
 #: FMI ``dateTime`` form: UTC, second precision.
 GENERATION_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 

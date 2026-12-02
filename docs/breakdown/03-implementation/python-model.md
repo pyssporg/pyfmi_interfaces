@@ -1,24 +1,22 @@
 ---
 id: INFO-022
 type: info
-title: Python model generation
-summary: generate_python_model writes one <safe-package-stem>.py from the same Reduction; the module imports the core dataclasses and its reduction() round-trips an equal object, with TypeError on values that are not Python literals and no parser or CLI.
+title: Python model generation and typed static interface view
+summary: generate_python_model writes a thin <stem>.py loader and canonical <stem>.json from one Reduction; the loader builds typed ModelInterface/ModelIndex at import, and export refuses ambiguous keys and JSON-unsafe values.
 date: 2026-12-02
 status: current
 ---
 
-# Python model generation
+# Python model generation and typed static interface view
 
 ## Purpose
 
-A caller regenerating the model from Python uses this contract to know what the module contains and refuses; without it, a non-literal value is lost or the module diverges from the reduction.
+A caller consuming or regenerating the model from Python uses this contract to know the artifacts, the typed static view, and the refusals; without it, it parses the FMU or imports authoring dataclasses.
 
 ---
 
-`generate_python_model(reduction, output_dir)` writes exactly `<output_dir>/<safe-package-stem>.py` and returns that path; `render_python_model` returns the same text without writing (`python/export.py:104`). `export` and `export_all` dispatch here (`INFO-023`).
+`generate_python_model(reduction, output_dir)` builds the typed interface once and renders both `<stem>.py` and `<stem>.json`, returning `[py, json]`; `render_python_model` returns the module text, and `export`/`export_all` dispatch here (`INFO-023`).
 
-The module imports the core dataclasses and defines `__all__ = ["reduction"]`; `reduction()` returns a `Reduction` built from Python literals carrying the full reduction, so evaluating it rebuilds an equal object (`python/export.py:79`). The body is `pprint.pformat(reduction, width=88, sort_dicts=False)`, so ordering follows the reduction and every value is carried as written (`python/export.py:98`).
+The module imports stdlib and `model_interface`, never `core`. At import it loads `<stem>.json` through `ModelInterface.from_json`, builds one `MODEL_INTERFACE: ModelInterface` and one `MODEL_INDEX: ModelIndex`, and `model_interface()`/`model_index()` return them without copy or rescan. The loader requires the JSON beside it. `reduction()` requires `include_reduction=True` and imports core lazily inside the function. `ModelInterface`, `ModelIndex`, `InterfaceComponent`, `InterfacePort`, `InterfaceField`, `InterfaceVariable`, `InterfaceAttribute`, `InterfaceIdentity`, and `InterfaceExperiment` live in the runtime module; `ModelIndex` holds read-only `MappingProxyType` maps `by_name`, `by_value_reference`, and `by_component`, plus `variable()` and `variable_by_value_reference()`.
 
-The output has no clock (`INFO-004`); the stem keeps `[A-Za-z0-9_.-]`, replaces other characters with `_`, and falls back to `model` when empty (`python/export.py:155`).
-
-This is a faithful serializer: an empty package, duplicate component names, and one port-definition name with different fields are allowed and represented as given (`python/export.py:10`). A non-literal value raises `TypeError` naming the owner; the source is compiled once, and a syntax failure is a `ValueError` (`python/export.py:31`). Python source is never an input, and no command is registered, so the module is Python API only (`INFO-018`).
+The JSON is canonical: `json.loads(<stem>.json) == model_interface().to_dict()`. `format_version` is 2 because variables spell `data_type` while fields and parameters keep `type_name`. Export refuses duplicate component names, variable names, or value references per component before writing, and refuses JSON-unsafe values (bytes, non-string keys, non-finite floats, custom objects) with an owner-named error. Equal reductions are byte-identical; neither file is an input and no command is registered (`INFO-018`).

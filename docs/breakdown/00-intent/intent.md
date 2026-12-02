@@ -20,7 +20,7 @@ instead of a hand-copied variable list, and can regenerate that interface whole
 when it changes. It takes one caller-built interface model and produces several
 representations of it for the tools an implementer uses: an FMI model
 description, C headers, a C++ runtime, a Modelica package, a SysML v2 view, and a
-Python module.
+typed Python interface module with a canonical JSON view.
 
 The implementer owns the model behaviour and the input interface model. The
 package owns the representations and replaces generated surfaces whole on

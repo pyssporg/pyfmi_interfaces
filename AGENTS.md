@@ -33,8 +33,8 @@ to read, not references of last resort.
 interface `Reduction` and exports six peer representations of it through one
 registry — `modelDescription.xml`, C interface headers, a C++17 runtime with a
 five-hook model seam, a Modelica package with a partial-model implementer seam,
-a SysML v2 interface view, and a generated Python model module. `.fmu` packaging
-stays separate. The `pyfmi` CLI, six generator functions, the registry API
+a SysML v2 interface view, and a typed generated Python model interface module.
+`.fmu` packaging stays separate. The `pyfmi` CLI, six generator functions, the registry API
 (`Representation`, `register`, `representations`, `export`, `export_all`), and
 `fmi2_headers` are the public surface.
 
@@ -49,10 +49,13 @@ stays separate. The `pyfmi` CLI, six generator functions, the registry API
 - The code is one `core/` package, including `core/representation.py`, plus one
   subpackage per representation family (`c/`, `model_description/`, `modelica/`,
   `sysml/`, `python/`), the `fmu/` packaging family, and the bundled
-  `fmi2_headers/`. A family imports `core/` only and never another family; only
-  the facade and `cli.py` import families. Each family declares a
+  `fmi2_headers/`. A family imports `core/` or the stable `model_interface`
+  module, and never another family; only the facade and `cli.py` import
+  families. Each family declares a
   `REPRESENTATIONS` tuple that the facade registers; `fmu/` declares an empty
-  tuple. `sysml/` and `python/` register no CLI command.
+  tuple. `sysml/` and `python/` register no CLI command. `model_interface.py` is
+  the stable consumer runtime module; the generated static view imports stdlib
+  and it, never `core`, and loads the sibling canonical JSON.
 - Packaging is upstream: `pyfmi package` delegates to `pyssp_standard`'s `FMU`
   facade, and `fmu/` only binds the command line to it.
 - Current state, contracts, and design rationale live in `docs/breakdown/`; the

@@ -3,17 +3,18 @@
 Export one caller-built interface `Reduction` as six peer representations, usable
 in different environments: FMI 2.0 `modelDescription.xml`, C interface headers,
 a C++17 runtime with a model seam, a Modelica package, a SysML v2 interface
-view, and a generated Python model module. One registry maps each representation
-name to its exporter, so every output is a projection or serializer of the same
-reduction. No representation is accepted as an input.
+view, and a generated typed Python model interface module with a canonical JSON
+view. One registry maps each representation name to its exporter, so every
+output is a projection or serializer of the same reduction. No representation is
+accepted as an input.
 
 **Library boundary.** Every representation consumes a `Reduction` the caller
 constructs. FMI XML is built, serialized, and validated *only* through
 `pyssp_standard.standard.fmi2`. What crosses to another project is the
 representation's concrete files — modelDescription, C headers, C++ runtime
-sources, Modelica text, SysML v2 text, or the generated Python module. `.fmu`
-packaging is separate and consumes a built modelDescription and binary, not a
-`Reduction` alone.
+sources, Modelica text, SysML v2 text, or the generated Python model interface
+module and its canonical JSON view. `.fmu` packaging is separate and consumes a
+built modelDescription and binary, not a `Reduction` alone.
 **This package does not build C/C++ code.** It writes sources; compiling,
 linking, and producing the `.so` are the implementer's steps.
 
@@ -211,22 +212,40 @@ interface, not a regenerable input. `export(..., representation="sysml")` and
 
 ## Python representation
 
-`generate_python_model(reduction, output_dir)` writes exactly one
-`<output_dir>/<safe-package-stem>.py`: a self-contained module that imports the
-core dataclasses, defines `__all__ = ["reduction"]`, and whose `reduction()`
-rebuilds a `Reduction` equal to the input, interfaces included.
-`render_python_model()` in `pyfmi_interfaces.python.export` returns the text
-without writing.
+`generate_python_model(reduction, output_dir)` writes `<output_dir>/<stem>.py`
+and `<output_dir>/<stem>.json` from one reduction, returning `[py, json]`. The
+stem is the package with unsafe characters replaced; `render_python_model()` in
+`pyfmi_interfaces.python.export` returns the module text without writing.
 
-The module is deterministic, carries no timestamp, and has no parser or `pyfmi`
-command. Unlike the SysML representation it is a faithful serializer, not a
-structural validation: an empty package, duplicate component names, and one
-port-definition name with different fields are allowed and represented as given.
-A value that cannot be written as a Python literal, such as a custom object or a
-non-finite float, raises `TypeError` naming the owner. Python source is never an
-input. The generated module is ordinary Python: a caller can import it and pass
-its `reduction()` back to `export` or `export_all`, but the package itself ships
-no importer and never parses the module.
+The generated module is a thin loader. At import it reads the sibling
+`<stem>.json`, builds one `MODEL_INTERFACE: ModelInterface` and one
+`MODEL_INDEX: ModelIndex`, and `model_interface()` / `model_index()` return
+those objects directly with no copy and no rescan. It imports the standard
+library and `pyfmi_interfaces.model_interface`, never `pyfmi_interfaces.core`.
+The module is not standalone: keep `<stem>.py` and `<stem>.json` together.
+`reduction()` is available only with the explicit `include_reduction=True`
+compatibility flag, and its core import stays lazy inside the function.
+
+The public types live in `pyfmi_interfaces.model_interface`: `ModelInterface`,
+`ModelIndex`, `InterfaceComponent`, `InterfacePort`, `InterfaceField`,
+`InterfaceVariable`, `InterfaceAttribute`, `InterfaceIdentity`, and
+`InterfaceExperiment`. `ModelIndex` holds read-only `MappingProxyType` maps
+`by_name` keyed `(component, name)`, `by_value_reference` keyed
+`(component, value_reference)`, and `by_component`, plus `variable()` and
+`variable_by_value_reference()`. The package facade loads families lazily and
+re-exports these types, so importing the generated module does not import
+`pyfmi_interfaces.core`.
+
+The JSON is canonical:
+`json.loads(<stem>.json) == model_interface().to_dict()`. Its `format_version`
+is 2 because variables use the JSON key `data_type` instead of `type_name`;
+fields and parameters keep `type_name`. Both files are deterministic, carry no
+clock, and equal reductions produce byte-identical output. Export refuses
+duplicate component names, duplicate variable names per component, and duplicate
+value references per component before writing, and refuses JSON-unsafe values
+(bytes, non-string dict keys, non-finite floats, custom objects) with an
+owner-named error. Neither file is an input, no parser exists, and no `pyfmi`
+command is registered, so both artifacts are Python API output only.
 
 ## CLI
 

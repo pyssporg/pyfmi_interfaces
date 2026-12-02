@@ -1,83 +1,48 @@
-"""A generated Python module that rebuilds a caller-built reduction.
+"""A generated thin Python loader and canonical JSON view of a reduction.
 
-The module is output only: it presents the caller's :class:`Reduction` as the
-literal :mod:`pyfmi_interfaces.core` dataclasses, so importing the generated
-file and calling ``reduction()`` returns an equal reduction. Nothing here parses
-Python or constructs a reduction for the caller; the reduction is still the sole
-input, read through :mod:`pyfmi_interfaces.core`.
+The module is output only: at import it loads the sibling ``<stem>.json`` into
+the immutable :mod:`pyfmi_interfaces.model_interface` types and builds the typed
+ModelIndex once. Importing or using it never imports
+:mod:`pyfmi_interfaces.core` and never loads an FMU, but it does require the
+canonical JSON beside it. The exporter writes that JSON from one typed interface
+build.
 
-The text is deterministic and contains no timestamp, path, or ambient read, so
-the same reduction always renders the same bytes. Unlike the SysML view, an
-empty package and duplicate component names are allowed: the module is a
-faithful representation, not a named model.
+The optional ``include_reduction=True`` adds a compatibility ``reduction()``
+that lazily imports :mod:`pyfmi_interfaces.core` and rebuilds the input; it is
+off by default because it adds a second payload to the generated module.
+
+The text of both artifacts is deterministic and contains no timestamp, path, or
+ambient read, so the same reduction always renders the same bytes. An ambiguous
+reduction — duplicate component names, duplicate variable names, or duplicate
+value references within a component — is refused before anything is written.
 """
 
 from __future__ import annotations
 
-import math
 import pprint
 import re
 from pathlib import Path
 
 from pyfmi_interfaces.core import Reduction
+from pyfmi_interfaces.python.interface import (
+    build_model_interface,
+    render_interface_json,
+)
 
 #: Characters a file stem may keep; everything else becomes an underscore.
 STEM_UNSAFE = re.compile(r"[^A-Za-z0-9_.-]")
 
-#: The four optional ``Experiment`` doubles, in declaration order.
-EXPERIMENT_FIELDS = ("start_time", "stop_time", "tolerance", "step_size")
-
-
-def _check_value(value: object, owner: str) -> None:
-    """Reject a value ``pformat`` cannot represent as plain Python literals."""
-    if value is None or isinstance(value, (bool, int, str, bytes)):
-        return
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise TypeError(f"{owner} must be a finite float; got {value!r}")
-        return
-    if isinstance(value, (tuple, list)):
-        for index, item in enumerate(value):
-            _check_value(item, f"{owner}[{index}]")
-        return
-    if isinstance(value, dict):
-        for index, (key, item) in enumerate(value.items()):
-            _check_value(key, f"{owner}.keys()[{index}]")
-            _check_value(item, f"{owner}[{key!r}]")
-        return
-    raise TypeError(
-        f"{owner} must be None, bool, int, finite float, str, bytes, "
-        f"tuple, list, or dict; got {type(value).__name__}"
-    )
-
-
-def _check_attributes(
-    attributes: tuple[tuple[str, object], ...], prefix: str
-) -> None:
-    for name, value in attributes:
-        _check_value(value, f"{prefix}.{name}")
-
-
-def _check_reduction(reduction: Reduction) -> None:
-    """Validate every authored value the literal representation will carry."""
-    _check_attributes(reduction.attributes, "Reduction")
-    for component in reduction.components:
-        _check_attributes(component.attributes, component.name)
-        for port in component.ports:
-            _check_attributes(
-                port.attributes, f"{component.name}.{port.name}"
-            )
-        for variable in component.variables:
-            _check_value(variable.start, f"{component.name}.{variable.name}.start")
-    if reduction.experiment is not None:
-        for name in EXPERIMENT_FIELDS:
-            _check_value(
-                getattr(reduction.experiment, name), f"Experiment.{name}"
-            )
+#: Module-level names exported by the default generated module.
+DEFAULT_ALL = (
+    "MODEL_INDEX",
+    "MODEL_INTERFACE",
+    "model_index",
+    "model_interface",
+)
 
 
 def _used_imports(reduction: Reduction) -> list[str]:
-    """The core classes the literal representation references, alphabetical."""
+    """The core classes the optional literal reduction references."""
     names = {"ExportIdentity", "Reduction"}
     components = reduction.components
     if components:
@@ -96,65 +61,133 @@ def _used_imports(reduction: Reduction) -> list[str]:
 
 
 def _body(reduction: Reduction) -> str:
-    """The dataclass literal, indented to sit after ``return``."""
+    """The reduction dataclass literal, indented to sit after ``return``."""
     text = pprint.pformat(reduction, width=88, sort_dicts=False)
     return text.replace("\n", "\n    ")
 
 
-def render_python_model(reduction: Reduction) -> str:
-    """Return the generated Python module text of ``reduction``.
+def _reduction_function(reduction: Reduction) -> str:
+    imports = "\n".join(f"        {name}," for name in _used_imports(reduction))
+    return (
+        "\n"
+        "\n"
+        "def reduction() -> Reduction:\n"
+        '    """Return the model and its interfaces (compatibility view)."""\n'
+        "    from pyfmi_interfaces.core import (\n"
+        f"{imports}\n"
+        "    )\n"
+        "\n"
+        f"    return {_body(reduction)}\n"
+    )
 
-    The module defines ``reduction()``, which returns an equal
-    :class:`~pyfmi_interfaces.core.Reduction`. Every authored attribute value and
-    ``Variable.start`` is checked first; an unsupported value or a non-finite
-    float is a ``TypeError`` naming the owner. The finished source is compiled
-    once as a final guard, and a failure is a ``ValueError``.
-    """
-    _check_reduction(reduction)
-    imports = "\n".join(f"    {name}," for name in _used_imports(reduction))
+
+def _render_module(
+    reduction: Reduction,
+    *,
+    include_reduction: bool,
+) -> str:
+    """Render the thin loader module; the payload lives in the sibling JSON."""
+    exported = list(DEFAULT_ALL)
+    if include_reduction:
+        exported.append("reduction")
+    all_text = ", ".join(f"{name!r}" for name in exported)
     source = (
         '"""Generated by pyfmi_interfaces.\n'
         "\n"
-        "``reduction()`` returns the model and its interfaces.\n"
+        "``model_interface()`` loads the sibling canonical JSON once;\n"
+        "``model_index()`` returns its component-qualified index.\n"
         '"""\n'
         "\n"
         "from __future__ import annotations\n"
         "\n"
-        "from pyfmi_interfaces.core import (\n"
-        f"{imports}\n"
+        "from pathlib import Path\n"
+        "\n"
+        "from pyfmi_interfaces.model_interface import (\n"
+        "    ModelIndex,\n"
+        "    ModelInterface,\n"
         ")\n"
         "\n"
-        '__all__ = ["reduction"]\n'
+        f"__all__ = [{all_text}]\n"
+        "\n"
+        "_MODEL_INTERFACE_PATH = Path(__file__).with_suffix('.json')\n"
+        "MODEL_INTERFACE: ModelInterface = ModelInterface.from_json("
+        "_MODEL_INTERFACE_PATH)\n"
+        "MODEL_INDEX: ModelIndex = ModelIndex(MODEL_INTERFACE)\n"
         "\n"
         "\n"
-        "def reduction() -> Reduction:\n"
-        '    """Return the model and its interfaces."""\n'
-        f"    return {_body(reduction)}\n"
+        "def model_interface() -> ModelInterface:\n"
+        '    """Return the immutable static model interface view."""\n'
+        "    return MODEL_INTERFACE\n"
+        "\n"
+        "\n"
+        "def model_index() -> ModelIndex:\n"
+        '    """Return the component-qualified index of the model interface."""\n'
+        "    return MODEL_INDEX\n"
     )
+    if include_reduction:
+        source += _reduction_function(reduction)
+    return source
+
+
+def _compile(source: str, package: str) -> str:
+    """Compile once as a final guard and return the source."""
     try:
         compile(source, "<generated>", "exec")
     except SyntaxError as exc:
         raise ValueError(
-            f"generated Python model for {reduction.package!r} is not "
-            f"valid Python: {exc}"
+            f"generated Python model for {package!r} is not valid Python: {exc}"
         ) from exc
     return source
 
 
-def generate_python_model(
-    reduction: Reduction, output_dir: str | Path
-) -> list[Path]:
-    """Write the generated Python module and return the one path.
+def render_python_model(
+    reduction: Reduction, *, include_reduction: bool = False
+) -> str:
+    """Return the generated thin Python loader text of ``reduction``.
 
-    The file is ``<output_dir>/<safe-package-stem>.py``; parent directories are
-    created and the text is written as UTF-8. The stem keeps ``[A-Za-z0-9_.-]``
-    and replaces every other character with ``_``, falling back to ``model``
-    when nothing is left.
+    The module defines ``MODEL_INTERFACE``, ``MODEL_INDEX``,
+    ``model_interface()``, and ``model_index()``; it loads the sibling
+    ``<stem>.json`` at import. The interface view is built and validated first,
+    so an ambiguous reduction is a ``ValueError`` and an unsupported authored
+    value or non-finite float is a ``TypeError`` naming the owner. With
+    ``include_reduction=True`` it also defines a compatibility ``reduction()``
+    that lazily imports :mod:`pyfmi_interfaces.core`. The finished source is
+    compiled once as a final guard, and a failure is a ``ValueError``.
     """
-    text = render_python_model(reduction)
+    _ = build_model_interface(reduction)
+    return _compile(
+        _render_module(reduction, include_reduction=include_reduction),
+        reduction.package,
+    )
+
+
+def generate_python_model(
+    reduction: Reduction,
+    output_dir: str | Path,
+    *,
+    include_reduction: bool = False,
+) -> list[Path]:
+    """Write the generated loader and canonical JSON, loader first.
+
+    The files are ``<output_dir>/<stem>.py`` and ``<output_dir>/<stem>.json``;
+    parent directories are created and both are written as UTF-8. The stem keeps
+    ``[A-Za-z0-9_.-]`` and replaces every other character with ``_``, falling
+    back to ``model`` when nothing is left. The typed interface is built once and
+    written as JSON; the loader reads it at import. Both texts are rendered
+    before either file is written, so a validation failure leaves no partial
+    artifact.
+    """
+    interface = build_model_interface(reduction)
+    module_text = _compile(
+        _render_module(reduction, include_reduction=include_reduction),
+        reduction.package,
+    )
+    interface_text = render_interface_json(interface)
     stem = STEM_UNSAFE.sub("_", reduction.package) or "model"
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{stem}.py"
-    path.write_text(text, encoding="utf-8")
-    return [path]
+    module_path = directory / f"{stem}.py"
+    interface_path = directory / f"{stem}.json"
+    module_path.write_text(module_text, encoding="utf-8")
+    interface_path.write_text(interface_text, encoding="utf-8")
+    return [module_path, interface_path]

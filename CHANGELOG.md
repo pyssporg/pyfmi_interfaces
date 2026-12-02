@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The Python representation now writes a thin `<stem>.py` loader plus the
+  canonical `<stem>.json` form from one typed `Reduction` build. At import the
+  loader reads the sibling JSON, builds the immutable `ModelInterface` and
+  typed `ModelIndex` once, and exposes `MODEL_INTERFACE`, `MODEL_INDEX`,
+  `model_interface()`, and `model_index()`; it imports stdlib and
+  `pyfmi_interfaces.model_interface`, never `pyfmi_interfaces.core`, and needs
+  no FMU. The JSON schema is version 2 and spells variable data types as
+  `data_type`, while fields and parameters keep `type_name`. The loader is not
+  standalone: keep the `.py` and `.json` together. `include_reduction=True`
+  optionally adds a compatibility `reduction()` that lazily imports `core`.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

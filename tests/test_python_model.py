@@ -1,13 +1,15 @@
-"""The generated Python model is deterministic and rebuilds the reduction.
+"""The generated typed Python model and JSON view are deterministic and faithful.
 
-Assertions run against the written module, so a writer that ignores
-:func:`render_python_model` cannot pass. The central case imports the file and
-compares the ``reduction()`` it returns with the hand-built input.
+Assertions run against the written files, so a writer that ignores
+:func:`render_python_model` or the interface builder cannot pass. The central
+cases import the module and check the typed payload, the cached index, and the
+canonical mapping against ``json.loads`` of the adjacent ``.json``.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
@@ -24,6 +26,15 @@ from pyfmi_interfaces.core.model import (
     Reduction,
     Variable,
 )
+from pyfmi_interfaces.model_description.document import (
+    FMI_VERSION,
+    model_description_document,
+)
+from pyfmi_interfaces.model_interface import (
+    InterfaceVariable,
+    ModelIndex,
+    ModelInterface,
+)
 from pyfmi_interfaces.python import render_python_model
 
 pytestmark = pytest.mark.component
@@ -31,14 +42,11 @@ pytestmark = pytest.mark.component
 GUID = "{01234567-89ab-cdef-0123-456789abcdef}"
 
 EXPECTED_IMPORTS = """\
-from pyfmi_interfaces.core import (
-    Component,
-    Experiment,
-    ExportIdentity,
-    Field,
-    PortGroup,
-    Reduction,
-    Variable,
+from pathlib import Path
+
+from pyfmi_interfaces.model_interface import (
+    ModelIndex,
+    ModelInterface,
 )
 """
 
@@ -155,28 +163,197 @@ def _load(path: Path) -> ModuleType:
     return module
 
 
-def test_generate_writes_the_package_module(tmp_path: Path) -> None:
-    """Drift caught: ``generate`` names the file differently from the package."""
+def test_generate_writes_the_package_module_then_json(tmp_path: Path) -> None:
+    """Drift caught: ``generate`` names or orders the files differently."""
     reduction = _rich_reduction()
 
     written = generate_python_model(reduction, tmp_path / "py")
 
-    expected = tmp_path / "py" / "Demo.py"
-    assert written == [expected]
-    assert expected.read_text(encoding="utf-8") == render_python_model(reduction)
+    expected_py = tmp_path / "py" / "Demo.py"
+    expected_json = tmp_path / "py" / "Demo.json"
+    assert written == [expected_py, expected_json]
+    assert expected_py.read_text(encoding="utf-8") == render_python_model(
+        reduction
+    )
+    assert json.loads(expected_json.read_text(encoding="utf-8"))["name"] == (
+        "Demo"
+    )
 
 
-def test_written_module_round_trips_the_reduction(tmp_path: Path) -> None:
-    """Drift caught: the generated literal loses or changes an authored value."""
+def test_model_interface_is_typed_and_cached(tmp_path: Path) -> None:
+    """Drift caught: ``model_interface()`` returns a dict or a new object."""
+    module_path, _ = generate_python_model(_rich_reduction(), tmp_path)
+    module = _load(module_path)
+
+    interface = module.model_interface()
+
+    assert isinstance(interface, ModelInterface)
+    assert not isinstance(interface, dict)
+    assert module.model_interface() is interface
+    assert module.MODEL_INTERFACE is interface
+
+
+def test_model_index_is_typed_and_cached(tmp_path: Path) -> None:
+    """Drift caught: ``model_index()`` deep-copies or rebuilds the index."""
+    module_path, _ = generate_python_model(_rich_reduction(), tmp_path)
+    module = _load(module_path)
+
+    index = module.model_index()
+
+    assert isinstance(index, ModelIndex)
+    assert not isinstance(index, dict)
+    assert module.model_index() is index
+    assert module.MODEL_INDEX is index
+
+
+def test_model_index_lookups_share_the_payload_objects(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: lookups return copies or a different component object."""
+    module_path, _ = generate_python_model(_rich_reduction(), tmp_path)
+    module = _load(module_path)
+    index = module.model_index()
+
+    component = next(
+        item
+        for item in module.MODEL_INTERFACE.components
+        if item.name == "Scale"
+    )
+    variable = index.by_name[("Scale", "gain")]
+
+    assert isinstance(variable, InterfaceVariable)
+    assert index.variable("Scale", "gain") is variable
+    assert index.by_value_reference[("Scale", 0)] is variable
+    assert index.variable_by_value_reference("Scale", 0) is variable
+    assert index.by_component["Scale"] is component
+
+
+def test_model_index_maps_are_read_only(tmp_path: Path) -> None:
+    module_path, _ = generate_python_model(_rich_reduction(), tmp_path)
+    index = _load(module_path).model_index()
+
+    with pytest.raises(TypeError):
+        index.by_name[("Scale", "gain")] = index.by_name[("Scale", "gain")]
+
+
+def test_generate_builds_the_interface_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drift caught: the module and JSON build the interface separately."""
+    import pyfmi_interfaces.python.export as export_module
+
+    original = export_module.build_model_interface
+    calls = []
+
+    def counted(reduction):
+        calls.append(reduction)
+        return original(reduction)
+
+    monkeypatch.setattr(export_module, "build_model_interface", counted)
+    generate_python_model(_rich_reduction(), tmp_path)
+
+    assert len(calls) == 1
+
+
+def test_json_and_module_mapping_are_equal(tmp_path: Path) -> None:
+    """Drift caught: the loader's typed view and the canonical JSON disagree."""
+    module_path, json_path = generate_python_model(
+        _rich_reduction(), tmp_path
+    )
+    module = _load(module_path)
+
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    assert data == module.model_interface().to_dict()
+    assert ModelInterface.from_json(json_path) == module.model_interface()
+
+
+def test_generated_module_requires_its_canonical_json(tmp_path: Path) -> None:
+    """The thin loader is deliberately not standalone."""
+    module_path, json_path = generate_python_model(_rich_reduction(), tmp_path)
+
+    json_path.unlink()
+    with pytest.raises(FileNotFoundError):
+        _load(module_path)
+
+
+def test_initial_unknowns_are_json_lists(tmp_path: Path) -> None:
+    """Drift caught: a tuple in ``to_dict`` breaks JSON round-trip equality."""
+    reduction = replace(
+        _rich_reduction(),
+        components=(
+            replace(_scale_component(), initial_unknowns=(3, 4)),
+        ),
+    )
+
+    module_path, json_path = generate_python_model(reduction, tmp_path)
+    module = _load(module_path)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    assert data["components"][0]["initial_unknowns"] == [3, 4]
+    assert data == module.model_interface().to_dict()
+
+
+def test_to_dict_uses_data_type_and_format_version_two(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: variables keep ``type_name`` or the version stays 1."""
     reduction = _rich_reduction()
 
-    path = generate_python_model(reduction, tmp_path)[0]
-    module = _load(path)
+    _, json_path = generate_python_model(reduction, tmp_path)
+    interface = json.loads(json_path.read_text(encoding="utf-8"))
 
-    assert module.reduction() == reduction
+    assert interface["format"] == "pyfmi_interfaces.model-interface"
+    assert interface["format_version"] == 2
+    for component in interface["components"]:
+        for variable in component["variables"]:
+            assert "data_type" in variable
+            assert "type_name" not in variable
+        for parameter in component["parameters"]:
+            assert "type_name" in parameter
+        for port in component["ports"]:
+            for field in port["fields"]:
+                assert "type_name" in field
 
 
-def test_generated_source_compiles_with_the_public_import_block(
+def test_interface_matches_the_model_description_identity(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: name, guid, or FMI version diverges from the XML view."""
+    reduction = _rich_reduction()
+
+    _, json_path = generate_python_model(reduction, tmp_path)
+    interface = json.loads(json_path.read_text(encoding="utf-8"))
+
+    assert interface["fmi_version"] == FMI_VERSION == "2.0"
+    assert len(interface["components"]) == len(reduction.components)
+    for component, entry in zip(
+        reduction.components, interface["components"], strict=True
+    ):
+        document = model_description_document(reduction, component)
+        assert entry["model_name"] == document.model_name
+        assert entry["guid"] == document.guid
+        assert entry["guid"] == GUID
+        assert interface["fmi_version"] == document.fmi_version
+
+
+def test_default_module_is_a_thin_loader(tmp_path: Path) -> None:
+    """Drift caught: a default module embeds payload or authoring types."""
+    reduction = _rich_reduction()
+
+    module_path, _ = generate_python_model(reduction, tmp_path)
+    source = module_path.read_text(encoding="utf-8")
+
+    assert "Reduction(" not in source
+    assert "from pyfmi_interfaces.core" not in source
+    assert "InterfaceVariable(" not in source
+    assert "ModelInterface.from_json(" in source
+    assert "Path(__file__).with_suffix('.json')" in source
+    assert "import copy" not in source
+    assert "import json" not in source
+    assert "import pprint" not in source
+
+
+def test_default_module_compiles_with_the_public_shape(
     tmp_path: Path,
 ) -> None:
     reduction = _rich_reduction()
@@ -185,18 +362,54 @@ def test_generated_source_compiles_with_the_public_import_block(
     source = path.read_text(encoding="utf-8")
 
     compile(source, str(path), "exec")
-    assert '__all__ = ["reduction"]' in source
-    assert "def reduction()" in source
+    assert (
+        "__all__ = ['MODEL_INDEX', 'MODEL_INTERFACE', 'model_index', "
+        "'model_interface']"
+    ) in source
+    assert "MODEL_INTERFACE: ModelInterface = ModelInterface.from_json(" in source
+    assert (
+        "MODEL_INDEX: ModelIndex = ModelIndex(MODEL_INTERFACE)" in source
+    )
+    assert "def model_interface() -> ModelInterface:" in source
+    assert "def model_index() -> ModelIndex:" in source
+    assert "def reduction()" not in source
     assert EXPECTED_IMPORTS in source
 
 
-def test_two_renders_are_byte_identical() -> None:
+def test_compatibility_reduction_round_trips_with_a_lazy_core_import(
+    tmp_path: Path,
+) -> None:
     reduction = _rich_reduction()
 
-    assert render_python_model(reduction) == render_python_model(reduction)
+    module_path = generate_python_model(
+        reduction, tmp_path, include_reduction=True
+    )[0]
+    source = module_path.read_text(encoding="utf-8")
+    module = _load(module_path)
+
+    assert module.reduction() == reduction
+    assert "def reduction() -> Reduction:" in source
+    assert "    return Reduction(" in source
+    prefix, _, suffix = source.partition("def reduction()")
+    assert "from pyfmi_interfaces.core" not in prefix
+    assert "\n    from pyfmi_interfaces.core import (\n" in suffix
 
 
-def test_empty_package_still_writes_model_module(tmp_path: Path) -> None:
+def test_both_artifacts_are_deterministic(tmp_path: Path) -> None:
+    reduction = _rich_reduction()
+
+    first = generate_python_model(reduction, tmp_path / "first")
+    second = generate_python_model(reduction, tmp_path / "second")
+
+    assert render_python_model(reduction) == render_python_model(
+        _rich_reduction()
+    )
+    assert [path.read_bytes() for path in first] == [
+        path.read_bytes() for path in second
+    ]
+
+
+def test_empty_package_still_writes_both_artifacts(tmp_path: Path) -> None:
     """An empty reduction is faithful, so the fallback stem is ``model``."""
     reduction = Reduction(
         components=(),
@@ -204,14 +417,20 @@ def test_empty_package_still_writes_model_module(tmp_path: Path) -> None:
         package="",
     )
 
-    path = generate_python_model(reduction, tmp_path)[0]
+    module_path, json_path = generate_python_model(reduction, tmp_path)
+    module = _load(module_path)
 
-    assert path.name == "model.py"
-    assert path.is_file()
-    assert _load(path).reduction() == reduction
+    assert module_path.name == "model.py"
+    assert json_path.name == "model.json"
+    interface = module.model_interface()
+    assert isinstance(interface, ModelInterface)
+    assert interface.components == ()
+    assert interface.experiment is None
+    assert module.MODEL_INDEX.by_name == {}
+    assert json.loads(json_path.read_text(encoding="utf-8"))["components"] == []
 
 
-def test_duplicate_component_names_are_allowed(tmp_path: Path) -> None:
+def test_duplicate_component_names_are_refused(tmp_path: Path) -> None:
     first = _scale_component()
     second = replace(first, doc="A second component with the same name.")
     reduction = Reduction(
@@ -220,9 +439,46 @@ def test_duplicate_component_names_are_allowed(tmp_path: Path) -> None:
         package="Demo",
     )
 
-    path = generate_python_model(reduction, tmp_path)[0]
+    with pytest.raises(ValueError, match=r"duplicate component name 'Scale'"):
+        generate_python_model(reduction, tmp_path)
+    assert list(tmp_path.iterdir()) == []
 
-    assert _load(path).reduction() == reduction
+
+def test_duplicate_variable_names_are_refused(tmp_path: Path) -> None:
+    component = _scale_component()
+    variables = (*component.variables, replace(component.variables[0], index=99))
+    reduction = Reduction(
+        components=(replace(component, variables=variables),),
+        identity=ExportIdentity("Root", False),
+        package="Demo",
+    )
+
+    with pytest.raises(
+        ValueError, match=r"duplicate variable name 'gain' in component 'Scale'"
+    ):
+        generate_python_model(reduction, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_duplicate_value_references_are_refused(tmp_path: Path) -> None:
+    component = _scale_component()
+    variables = (
+        component.variables[0],
+        replace(component.variables[1], value_reference=0),
+        *component.variables[2:],
+    )
+    reduction = Reduction(
+        components=(replace(component, variables=variables),),
+        identity=ExportIdentity("Root", False),
+        package="Demo",
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=r"duplicate value_reference 0 in component 'Scale'",
+    ):
+        generate_python_model(reduction, tmp_path)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_one_port_definition_with_different_fields_is_allowed(
@@ -255,9 +511,11 @@ def test_one_port_definition_with_different_fields_is_allowed(
         package="Demo",
     )
 
-    path = generate_python_model(reduction, tmp_path)[0]
+    module_path, _ = generate_python_model(
+        reduction, tmp_path, include_reduction=True
+    )
 
-    assert _load(path).reduction() == reduction
+    assert _load(module_path).reduction() == reduction
 
 
 def test_custom_object_in_variable_start_is_refused(tmp_path: Path) -> None:
@@ -273,6 +531,53 @@ def test_custom_object_in_variable_start_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(TypeError, match=r"Scale\.gain\.start must be"):
         generate_python_model(broken, tmp_path)
+
+
+def test_bytes_are_refused_by_owner(tmp_path: Path) -> None:
+    reduction = _rich_reduction()
+    component = reduction.components[0]
+    broken = replace(
+        reduction,
+        components=(
+            replace(component, attributes=(("blob", b"\x00"),)),
+        ),
+    )
+
+    with pytest.raises(TypeError, match=r"Scale\.blob must not be bytes"):
+        generate_python_model(broken, tmp_path)
+
+
+def test_dictionary_with_non_string_keys_is_refused(tmp_path: Path) -> None:
+    reduction = _rich_reduction()
+    component = reduction.components[0]
+    broken = replace(
+        reduction,
+        components=(replace(component, attributes=(("mapping", {1: "x"}),)),),
+    )
+
+    with pytest.raises(
+        TypeError, match=r"Scale\.mapping must have string keys"
+    ):
+        generate_python_model(broken, tmp_path)
+
+
+def test_lists_tuples_and_string_keyed_dicts_are_converted(
+    tmp_path: Path,
+) -> None:
+    reduction = _rich_reduction()
+
+    _, json_path = generate_python_model(reduction, tmp_path)
+    interface = json.loads(json_path.read_text(encoding="utf-8"))
+
+    component = interface["components"][0]
+    assert component["attributes"] == [
+        {"name": "quantity", "value": "dimensionless"},
+        {"name": "limits", "value": {"min": 0.0, "max": 10.0}},
+    ]
+    assert component["ports"][0]["attributes"][1] == {
+        "name": "limits",
+        "value": [0.0, 1.0],
+    }
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])

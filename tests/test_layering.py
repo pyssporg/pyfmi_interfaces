@@ -61,8 +61,17 @@ EXPECTED_PUBLIC = frozenset(
         "Component",
         "Experiment",
         "ExportIdentity",
+        "InterfaceAttribute",
+        "InterfaceComponent",
+        "InterfaceExperiment",
+        "InterfaceField",
+        "InterfaceIdentity",
+        "InterfacePort",
+        "InterfaceVariable",
         "ModelDescription",
         "ModelDescriptionXmlCodec",
+        "ModelIndex",
+        "ModelInterface",
         "Reduction",
         "Representation",
         "Variable",
@@ -300,6 +309,23 @@ def test_core_imports_only_the_fmi_library_and_itself():
     )
 
 
+def test_model_interface_imports_only_stdlib():
+    """The stable consumer module must not pull in core or a family."""
+    path = PACKAGE_ROOT / "model_interface.py"
+    module = f"{PACKAGE}.model_interface"
+    offenders = []
+    for name, lineno in _imports(module, path, _tree(path)):
+        top = name.split(".")[0]
+        if top == PACKAGE:
+            offenders.append(f"{_location(path, lineno)} imports {name}")
+        elif top not in sys.stdlib_module_names:
+            offenders.append(f"{_location(path, lineno)} imports {name}")
+    assert not offenders, (
+        "model_interface must import only the standard library: "
+        f"{offenders}"
+    )
+
+
 def test_a_family_imports_only_itself_and_core():
     families = set(_family_names())
     offenders = []
@@ -461,14 +487,25 @@ def test_every_module_has_a_docstring():
 
 
 def test_generation_writes_only_where_the_caller_says():
-    """No module may derive an output path from its own location."""
+    """No module may derive an output path from its own runtime location."""
     offenders = []
-    for path, _module, _tree_ in _modules():
-        text = path.read_text(encoding="utf-8")
-        for number, line in enumerate(text.splitlines(), start=1):
-            for pattern in ("__file__", "getcwd(", "os.getcwd"):
-                if pattern in line:
-                    offenders.append(f"{_location(path, number)}: {pattern}")
+    for path, _module, tree in _modules():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == "__file__":
+                offenders.append(f"{_location(path, node.lineno)}: __file__")
+            elif isinstance(node, ast.Call):
+                func = node.func
+                if isinstance(func, ast.Name) and func.id == "getcwd":
+                    offenders.append(
+                        f"{_location(path, node.lineno)}: getcwd()"
+                    )
+                elif (
+                    isinstance(func, ast.Attribute)
+                    and func.attr == "getcwd"
+                ):
+                    offenders.append(
+                        f"{_location(path, node.lineno)}: .getcwd()"
+                    )
     assert not offenders, (
         "output paths must come from an explicit argument, not from the process: "
         f"{offenders}"

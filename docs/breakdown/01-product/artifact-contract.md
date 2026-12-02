@@ -15,7 +15,7 @@ An integrator choosing artifacts uses this node to see the six representations a
 
 ---
 
-The package promises six peer representations of one caller-built `Reduction`: modelDescription XML, C interface headers, a C++ runtime, a Modelica package, a SysML v2 interface view, and a Python model module. All six read that single reduction as their only model input and return the artifacts they write; none consumes another representation, and none parses its own output back.
+The package promises six peer representations of one caller-built `Reduction`: modelDescription XML, C interface headers, a C++ runtime, a Modelica package, a SysML v2 interface view, and a typed Python interface module with a canonical JSON view. All six read that single reduction as their only model input and return the artifacts they write; none consumes another representation, and none parses its own output back.
 
 Because all six derive from the same reduction, they present one variable set, not six independently derived ones (`CP-002`). Asking for one or all returns the same interface in different forms.
 

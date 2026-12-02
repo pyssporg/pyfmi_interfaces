@@ -10,6 +10,7 @@ from __future__ import annotations
 from pyfmi_interfaces.core.annotations import Annotation, AnnotationError
 from pyfmi_interfaces.core.identity import (
     DEFAULT_GENERATION_TIME,
+    FMI_VERSION,
     GENERATION_TIME_FORMAT,
     GUID_NAMESPACE,
     component_guid,
@@ -61,6 +62,7 @@ __all__ = [
     "Component",
     "Experiment",
     "ExportIdentity",
+    "FMI_VERSION",
     "Field",
     "GENERATION_TIME_FORMAT",
     "GUID_NAMESPACE",

@@ -152,11 +152,14 @@ def test_export_all_writes_every_builtin_into_its_own_directory(tmp_path: Path):
         "runtime": "runtime/Demo_Scale_fmi.cpp",
         "modelica": "modelica/GeneratedInterfaces/package.mo",
         "sysml": "sysml/Demo.sysml",
-        "python": "python/Demo.py",
+        "python": ["python/Demo.py", "python/Demo.json"],
     }
-    for name, relative in expected.items():
+    for name, relatives in expected.items():
         paths = [path.relative_to(tmp_path).as_posix() for path in written[name]]
-        assert relative in paths
+        if isinstance(relatives, str):
+            relatives = [relatives]
+        for relative in relatives:
+            assert relative in paths
     assert all(path.is_file() for paths in written.values() for path in paths)
 
 
