@@ -10,7 +10,7 @@ one.
 | `unit` | one object's behaviour | the bundled FMI 2.0 header set; the component-selection rule and the frozen export identity | `test_headers.py`, `test_interface_model.py` |
 | `component` | one generated representation | the bytes of `modelDescription.xml`, the deterministic archive layout and metadata, the deterministic SysML v2 representation, and the generated Python model module's round-trip | `test_model_description.py`, `test_package.py`, `test_python_model.py`, `test_sysml.py` |
 | `contract` | two directions must agree | the one document emitter (parse → serialize stability, ordered annotation payloads, XSD validity), a generator run from a hand-built `Reduction` producing the same bytes every time, and the representation registry with `export`/`export_all` dispatch | `test_model_description_annotations.py`, `test_reduction_inputs.py`, `test_representations.py` |
-| `system` | the CLI end to end | argument parsing, exit codes, and the files written by one `pyfmi package` invocation | `test_cli.py` |
+| `system` | the CLI and example end to end | argument parsing, exit codes, the files written by one `pyfmi package` invocation, and the runnable example against its checked-in artifacts | `test_cli.py`, `test_examples.py` |
 | `slow` | runtime qualifier | a check too expensive for the default run; combined with the level above and excluded with `-m "not slow"`; no current test carries it | — |
 
 `slow` combines with the level above; it never stands alone.
@@ -26,6 +26,9 @@ python -m pytest tests/ -m static        # policy only
 - `tests/golden/<artifact>/<subject>/` — committed expected output, compared
   **byte for byte** by `tests/golden_utils.py`. A golden is not test output; it
   is a reviewed artifact.
+- `examples/artifacts/` — the committed output of the runnable example,
+  compared **byte for byte** by `tests/test_examples.py`. Its `README.md` is
+  provenance and is excluded from the comparison.
 - `case.md` — the record next to each golden. It states the
   conversion, the requirement or fault the case guards, the level, the input,
   the expected bytes, the *independent* oracle, the comparison, what may be
@@ -38,7 +41,7 @@ A representation test that only asserts "a file was written" is not evidence;
 the fault must be visible in a compiled header, a validated document, or a byte
 diff.
 
-## Regenerating goldens
+## Regenerating checked-in artifacts
 
 Goldens are regenerated deliberately, never as a side effect of running the
 suite:
@@ -48,9 +51,17 @@ UPDATE_GOLDENS=1 python -m pytest tests/test_package.py
 git diff tests/golden/        # read every line before committing
 ```
 
-The rewrite is refused whenever `CI` is set: `conftest.update_goldens()` returns
-`False` under `CI` regardless of `UPDATE_GOLDENS`, so CI can only compare. A
-golden updated in CI would make the gate agree with whatever the code did.
+The example artifacts are refreshed with their own flag:
 
-Committing a fixture change and the goldens it moves happens in one commit, with
-the `case.md` update history extended.
+```bash
+UPDATE_EXAMPLE_ARTIFACTS=1 python -m pytest tests/test_examples.py
+git diff examples/artifacts/
+```
+
+Both rewrites are refused whenever `CI` is set: `conftest.update_goldens()` and
+`conftest.update_example_artifacts()` return `False` under `CI` regardless of
+the flag, so CI can only compare. An artifact updated in CI would make the gate
+agree with whatever the code did.
+
+Committing a fixture change and the artifacts it moves happens in one commit,
+with the `case.md` update history extended.

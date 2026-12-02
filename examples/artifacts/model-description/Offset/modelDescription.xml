@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<fmiModelDescription fmiVersion="2.0" modelName="Root.Offset" guid="{d98ec1b0-dca6-5ac2-8ce2-e7802b4d545a}" generationTool="pyfmi_interfaces tooling" generationDateAndTime="2026-01-01T00:00:00Z" variableNamingConvention="structured">
+  <CoSimulation modelIdentifier="Offset" />
+  <DefaultExperiment startTime="0.0" stopTime="1.0" stepSize="0.1" />
+  <ModelVariables>
+    <ScalarVariable name="bias" valueReference="0" causality="parameter" variability="fixed">
+      <Real start="1.0" />
+    </ScalarVariable>
+    <ScalarVariable name="u" valueReference="1" causality="input">
+      <Real start="0" />
+    </ScalarVariable>
+    <ScalarVariable name="y" valueReference="2" causality="output">
+      <Real />
+    </ScalarVariable>
+  </ModelVariables>
+  <ModelStructure>
+    <Outputs>
+      <Unknown index="3" />
+    </Outputs>
+    <InitialUnknowns>
+      <Unknown index="3" />
+    </InitialUnknowns>
+  </ModelStructure>
+</fmiModelDescription>

@@ -3,8 +3,10 @@
 Build a `Reduction` by hand and export all six peer representations through the
 registry: model description, C headers, C++17 runtime sources, the Modelica
 package, the SysML v2 interface view, and the generated Python model module.
-`export_all` writes one directory per representation name. The library writes
-sources and never compiles or packages an FMU.
+The example uses two components, `Offset` and `Scale`, that share the `Signal`
+port definition, so shared-type handling is visible. `export_all` writes one
+directory per representation name. The library writes sources and never
+compiles or packages an FMU.
 
 ## Run
 
@@ -14,44 +16,62 @@ From the workspace root, in the workspace venv:
 python repos/pyfmi_interfaces/examples/build_reduction_artifacts.py
 ```
 
-Everything lands under the gitignored `build/examples/reduction-artifacts/`:
+Everything lands under `examples/artifacts/`. Those files are checked in as
+reference output so the representations can be read without running the
+example; a clean run writes 27 files:
 
 | Path | What |
 | --- | --- |
-| `model-description/Scale/modelDescription.xml` | FMI 2.0 model description |
-| `c/` | C interface headers |
-| `runtime/` | C++17 runtime, headers, hook stub, and bundled `fmi2/` headers |
-| `modelica/GeneratedInterfaces/` | Modelica package |
-| `sysml/Demo.sysml` | SysML v2 interface view |
-| `python/Demo.py` | Generated Python model module |
+| `model-description/` | One FMI 2.0 model description per component |
+| `c/` | One shared common header plus one header per component |
+| `runtime/` | C++17 runtime, headers, hook stubs, and bundled `fmi2/` headers |
+| `modelica/GeneratedInterfaces/` | Modelica package with a partial model and implementer per component |
+| `sysml/Demo.sysml` | SysML v2 interface view with both components |
+| `python/Demo.py` | Generated Python module that rebuilds the reduction |
 
-Expected output from a clean `build/examples/reduction-artifacts/`. The hook
-stub and the Modelica model are write-if-absent, so a rerun does not reprint
-them:
+Expected output from a clean `examples/artifacts/`:
 
 ```text
-build/examples/reduction-artifacts/model-description/Scale/modelDescription.xml
-build/examples/reduction-artifacts/c/Demo_InterfaceCommon.h
-build/examples/reduction-artifacts/c/Demo_Scale.h
-build/examples/reduction-artifacts/runtime/Demo_InterfaceCommon.h
-build/examples/reduction-artifacts/runtime/Demo_Scale.h
-build/examples/reduction-artifacts/runtime/Demo_Scale_fmi.cpp
-build/examples/reduction-artifacts/runtime/Demo_Scale_hooks.h
-build/examples/reduction-artifacts/runtime/Demo_Scale_model.cpp
-build/examples/reduction-artifacts/runtime/fmi2/fmi2FunctionTypes.h
-build/examples/reduction-artifacts/runtime/fmi2/fmi2Functions.h
-build/examples/reduction-artifacts/runtime/fmi2/fmi2TypesPlatform.h
-build/examples/reduction-artifacts/modelica/GeneratedInterfaces/GeneratedInterfaces.mo
-build/examples/reduction-artifacts/modelica/GeneratedInterfaces/Interfaces.mo
-build/examples/reduction-artifacts/modelica/GeneratedInterfaces/Scale.mo
-build/examples/reduction-artifacts/modelica/GeneratedInterfaces/Scale_Interface.mo
-build/examples/reduction-artifacts/modelica/GeneratedInterfaces/package.mo
-build/examples/reduction-artifacts/modelica/GeneratedInterfaces/package.order
-build/examples/reduction-artifacts/sysml/Demo.sysml
-build/examples/reduction-artifacts/python/Demo.py
+repos/pyfmi_interfaces/examples/artifacts/model-description/Offset/modelDescription.xml
+repos/pyfmi_interfaces/examples/artifacts/model-description/Scale/modelDescription.xml
+repos/pyfmi_interfaces/examples/artifacts/c/Demo_InterfaceCommon.h
+repos/pyfmi_interfaces/examples/artifacts/c/Demo_Offset.h
+repos/pyfmi_interfaces/examples/artifacts/c/Demo_Scale.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_InterfaceCommon.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Offset.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Scale.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Offset_fmi.cpp
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Offset_hooks.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Offset_model.cpp
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Scale_fmi.cpp
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Scale_hooks.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/Demo_Scale_model.cpp
+repos/pyfmi_interfaces/examples/artifacts/runtime/fmi2/fmi2FunctionTypes.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/fmi2/fmi2Functions.h
+repos/pyfmi_interfaces/examples/artifacts/runtime/fmi2/fmi2TypesPlatform.h
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/GeneratedInterfaces.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/Interfaces.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/Offset.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/Offset_Interface.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/Scale.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/Scale_Interface.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/package.mo
+repos/pyfmi_interfaces/examples/artifacts/modelica/GeneratedInterfaces/package.order
+repos/pyfmi_interfaces/examples/artifacts/sysml/Demo.sysml
+repos/pyfmi_interfaces/examples/artifacts/python/Demo.py
 ```
 
-Pass `--out DIR` to write elsewhere.
+The hook stubs, component model sources, and implementer Modelica models are
+write-if-absent, so an in-place rerun does not reprint them. `tests/test_examples.py`
+runs the script into a temporary directory and compares all 27 files
+byte-for-byte, so the checked-in copy cannot drift. After a deliberate output
+change, refresh it with:
+
+```bash
+UPDATE_EXAMPLE_ARTIFACTS=1 python -m pytest tests/test_examples.py
+```
+
+That rewrite is refused when `CI` is set. Pass `--out DIR` to write elsewhere.
 
 ## Setup
 

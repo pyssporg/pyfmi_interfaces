@@ -33,3 +33,10 @@ def update_goldens() -> bool:
     if os.environ.get("CI"):
         return False
     return os.environ.get("UPDATE_GOLDENS") == "1"
+
+
+def update_example_artifacts() -> bool:
+    """Whether the example test may copy fresh output into the example."""
+    if os.environ.get("CI"):
+        return False
+    return os.environ.get("UPDATE_EXAMPLE_ARTIFACTS") == "1"
