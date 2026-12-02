@@ -7,6 +7,19 @@
 /* Model hooks for Demo.Scale. Implemented in Demo_Scale_model.cpp. */
 
 #ifdef __cplusplus
+struct Demo_Scale_RuntimeContext {
+  const fmi2CallbackFunctions* callbacks;
+  const char* instance_name;
+  const bool* value_set;  /* length Demo_Scale_VrCount; true = set since the last DoStep */
+};
+
+static inline Demo_Scale_RuntimeContext* Demo_Scale_context(
+    Demo_Scale_Instance* instance) {
+  return static_cast<Demo_Scale_RuntimeContext*>(instance->runtime_context);
+}
+#endif
+
+#ifdef __cplusplus
 extern "C" {
 #endif
 

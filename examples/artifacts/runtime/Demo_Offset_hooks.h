@@ -7,6 +7,19 @@
 /* Model hooks for Demo.Offset. Implemented in Demo_Offset_model.cpp. */
 
 #ifdef __cplusplus
+struct Demo_Offset_RuntimeContext {
+  const fmi2CallbackFunctions* callbacks;
+  const char* instance_name;
+  const bool* value_set;  /* length Demo_Offset_VrCount; true = set since the last DoStep */
+};
+
+static inline Demo_Offset_RuntimeContext* Demo_Offset_context(
+    Demo_Offset_Instance* instance) {
+  return static_cast<Demo_Offset_RuntimeContext*>(instance->runtime_context);
+}
+#endif
+
+#ifdef __cplusplus
 extern "C" {
 #endif
 

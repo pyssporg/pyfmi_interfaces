@@ -25,6 +25,7 @@ struct Demo_Scale_Instance {
   Demo_Signal y = {};
   /* Implementer-owned state; the runtime never reads or writes it. */
   void* user_data = nullptr;
+  void* runtime_context = nullptr;  /* Shell-owned; the runtime sets it, the model reads it. */
 };
 
 inline void Demo_Scale_initialize_vr_map(Demo_Scale_Instance* instance) {

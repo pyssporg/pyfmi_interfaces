@@ -5,9 +5,10 @@ the port payload structs and the value-reference mapping type, and one header
 per component with its FMI guid macro, its value-reference enum and its C++
 instance helper.
 
-The common header is plain C11: it is the part a C simulator may include to
-read the mapping a C++ host filled in. Only the instance helper is C++, because
-FMI 2.0 needs the storage and the mapping to be laid out together.
+The common header is plain C11 except for a String payload field, whose
+C++ storage is ``std::string`` because the runtime casts port storage to that
+type. Only the instance helper is always C++, because FMI 2.0 needs the storage
+and the mapping to be laid out together.
 """
 
 from __future__ import annotations
@@ -100,8 +101,8 @@ def _data_type_tag(package: str, type_name: str) -> str:
 
 
 def _field_declaration(field: Field) -> str:
-    """C declaration line for one port payload field."""
-    storage = c_type(field.type_name)
+    """C++ declaration line for one port payload field."""
+    storage = c_type(field.type_name, cpp=True)
     name = _escape(field.name)
     if field.array is None:
         return f"  {storage} {name};"
@@ -164,6 +165,13 @@ def interface_common_header(package: str, components: Sequence[Component]) -> st
         f"/* Generated from interface package {package}. Do not edit manually. */",
         "",
     ]
+    if any(
+        field.type_name == "String"
+        for component in components
+        for port in component.ports
+        for field in port.fields
+    ):
+        lines.extend(["#ifdef __cplusplus", "#include <string>", "#endif", ""])
 
     seen: set[str] = set()
     for component in components:
@@ -269,6 +277,8 @@ def component_header(
         [
             "  /* Implementer-owned state; the runtime never reads or writes it. */",
             "  void* user_data = nullptr;",
+            "  void* runtime_context = nullptr;"
+            "  /* Shell-owned; the runtime sets it, the model reads it. */",
             "};",
             "",
         ]

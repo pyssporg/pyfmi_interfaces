@@ -144,6 +144,20 @@ def _hooks_header(package: str, component: Component, stem: str, *, direct: bool
             f"/* Model hooks for {label}. Implemented in {model_source_name(stem)}. */",
             "",
             "#ifdef __cplusplus",
+            f"struct {stem}_RuntimeContext {{",
+            "  const fmi2CallbackFunctions* callbacks;",
+            "  const char* instance_name;",
+            f"  const bool* value_set;  /* length {stem}_VrCount;"
+            " true = set since the last DoStep */",
+            "};",
+            "",
+            f"static inline {stem}_RuntimeContext* {stem}_context(",
+            f"    {stem}_Instance* instance) {{",
+            f"  return static_cast<{stem}_RuntimeContext*>(instance->runtime_context);",
+            "}",
+            "#endif",
+            "",
+            "#ifdef __cplusplus",
             'extern "C" {',
             "#endif",
             "",
@@ -244,6 +258,9 @@ def _helpers(package: str, component: Component, stem: str) -> str:
             f"struct {stem}_Handle {{",
             f"  {stem}_Instance* model;",
             "  const fmi2CallbackFunctions* callbacks;",
+            "  std::string instance_name;",
+            f"  std::array<bool, {stem}_VrCount> value_set{{}};",
+            f"  {stem}_RuntimeContext context{{}};",
             "  fmi2Boolean logging_on;",
             "  bool initialized;",
             "  bool terminated;",
@@ -391,6 +408,7 @@ def _set_definition(
         ]
     )
     lines.extend(f"    {line}" for line in body)
+    lines.append("    h->value_set[vr[i]] = true;")
     lines.extend(["  }", "  return fmi2OK;", "}"])
     return "\n".join(lines)
 
@@ -521,7 +539,6 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "    fmi2String fmuResourceLocation,",
             "    const fmi2CallbackFunctions* functions, fmi2Boolean visible,",
             "    fmi2Boolean loggingOn) {",
-            "  (void)instanceName;",
             "  (void)fmuResourceLocation;",
             "  (void)visible;",
             "  if (fmuType != fmi2CoSimulation) {",
@@ -550,6 +567,12 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "  }",
             "  handle->model = model;",
             "  handle->callbacks = functions;",
+            "  handle->instance_name =",
+            "      instanceName == nullptr ? std::string{} : std::string{instanceName};",
+            "  handle->context.callbacks = functions;",
+            "  handle->context.instance_name = handle->instance_name.c_str();",
+            "  handle->context.value_set = handle->value_set.data();",
+            "  model->runtime_context = &handle->context;",
             "  handle->logging_on = loggingOn;",
             "  handle->last_do_step_status = fmi2OK;",
             "  return static_cast<fmi2Component>(handle);",
@@ -650,9 +673,12 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "    return status;",
             "  }",
             "  void* user_data = h->model->user_data;",
+            "  void* runtime_context = h->model->runtime_context;",
             f"  *h->model = {stem}_Instance{{}};",
             "  h->model->user_data = user_data;",
+            "  h->model->runtime_context = runtime_context;",
             f"  {stem}_initialize_vr_map(h->model);",
+            "  h->value_set.fill(false);",
             "  h->initialized = false;",
             "  h->terminated = false;",
             "  h->start_time = 0.0;",
@@ -849,6 +875,7 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "  }",
             f"  fmi2Status status = {stem}_model_do_step(",
             "      h->model, currentCommunicationPoint, communicationStepSize);",
+            "  h->value_set.fill(false);",
             "  h->last_do_step_status = status;",
             "  if (status == fmi2OK) {",
             "    h->last_successful_time =",
@@ -988,6 +1015,7 @@ def _fmi_source(
     parts = [
         "\n".join(banner),
         "",
+        "#include <array>",
         "#include <cstring>",
         "#include <new>",
         "#include <string>",
