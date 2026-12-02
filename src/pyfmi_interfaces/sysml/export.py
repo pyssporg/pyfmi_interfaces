@@ -21,16 +21,60 @@ INDENT = "  "
 #: A name that needs no quoting; anything else is a quoted SysML name.
 BARE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
+#: SysML v2 keywords that cannot be bare names, so they are quoted instead.
+#: Derived from the alpha keywords in ``SysMLv2Lexer.g4`` (sysmlpy 0.96.4,
+#: itself generated from the OMG SysML v2 specification) minus the grammar's
+#: ``unreservedKeyword`` set, which is the only keyword group its ``name`` rule
+#: accepts bare. pycps_sysml2's smaller ``RESERVED_IDENTIFIERS`` is a subset.
+RESERVED_NAMES = frozenset(
+    {
+        "about", "abstract", "accept", "action", "actor", "after", "alias",
+        "all", "allocate", "allocation", "analysis", "and", "as", "assert",
+        "assign", "assoc", "assume", "at", "attribute", "bind", "binding",
+        "bool", "by", "calc", "case", "chains", "class", "classifier",
+        "comment", "composite", "concern", "conjugate", "conjugates",
+        "conjugation", "connect", "connection", "connector", "const",
+        "constant", "constraint", "datatype", "decide", "def", "default",
+        "defined", "dependency", "derived", "differences", "disjoining",
+        "disjoint", "do", "doc", "else", "end", "entry", "enum", "event",
+        "exhibit", "exit", "expose", "expr", "false", "featured", "featuring",
+        "filter", "first", "flow", "for", "fork", "frame", "from", "hastype",
+        "if", "implies", "import", "in", "include", "individual", "inout",
+        "interface", "intersects", "inv", "inverse", "inverting", "istype",
+        "item", "join", "library", "loop", "merge", "message", "meta",
+        "metadata", "namespace", "new", "nonunique", "not", "null",
+        "objective", "occurrence", "of", "or", "ordered", "out", "package",
+        "parallel", "part", "perform", "port", "portion", "private",
+        "protected", "public", "redefines", "redefinition", "ref",
+        "references", "render", "rendering", "rep", "require", "requirement",
+        "return", "satisfy", "send", "snapshot", "specialization",
+        "specializes", "stakeholder", "standard", "state", "struct",
+        "subclassifier", "subject", "subset", "subsets", "subtype",
+        "succession", "terminate", "then", "timeslice", "to", "transition",
+        "true", "typed", "typing", "unions", "until", "use", "variant",
+        "variation", "verification", "verify", "via", "view", "viewpoint",
+        "when", "while", "xor",
+    }
+)
+
 #: Characters a file stem may keep; everything else becomes an underscore.
 STEM_UNSAFE = re.compile(r"[^A-Za-z0-9_.-]")
 
 
 def _name(text: str) -> str:
-    """Spell a SysML name, quoting it when it is not a bare identifier."""
-    if BARE_NAME.match(text):
+    """Spell a SysML name; quote anything that is not a safe bare identifier."""
+    if BARE_NAME.match(text) and text not in RESERVED_NAMES:
         return text
-    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
+    escaped = text.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'"
+
+
+def _literal(type_name: str, text: str) -> str:
+    """SysML spelling of one FMI start value, mirroring Modelica's rule."""
+    if type_name == "String":
+        escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    return text
 
 
 def _doc(text: str) -> str:
@@ -74,7 +118,9 @@ def _part_definition(component) -> list[str]:
         lines.append(f"{INDENT * 2}{_doc(component.doc)}")
     for field in component.parameters:
         value = _parameter_value(component, field)
-        binding = "" if value is None else f" = {value}"
+        binding = (
+            "" if value is None else f" = {_literal(field.type_name, value)}"
+        )
         lines.append(
             f"{INDENT * 2}attribute {_name(field.name)} : "
             f"{field.type_name}{_array_suffix(field)}{binding};"

@@ -809,7 +809,8 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "  if (h == nullptr) {",
             "    return fmi2Error;",
             "  }",
-            "  return fmi2OK;",
+            f'  {stem}_log(c, fmi2Error, "fmi2EnterEventMode: not supported");',
+            "  return fmi2Error;",
             "}",
         ]
     )
@@ -822,8 +823,8 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             f'    {stem}_log(c, fmi2Error, "fmi2NewDiscreteStates: null argument");',
             "    return fmi2Error;",
             "  }",
-            "  *fmi2eventInfo = fmi2EventInfo{};",
-            "  return fmi2OK;",
+            f'  {stem}_log(c, fmi2Error, "fmi2NewDiscreteStates: not supported");',
+            "  return fmi2Error;",
             "}",
         ]
     )
@@ -835,7 +836,8 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "  if (h == nullptr) {",
             "    return fmi2Error;",
             "  }",
-            "  return fmi2OK;",
+            f'  {stem}_log(c, fmi2Error, "fmi2EnterContinuousTimeMode: not supported");',
+            "  return fmi2Error;",
             "}",
         ]
     )
@@ -852,9 +854,9 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
             "    return fmi2Error;",
             "  }",
             "  (void)noSetFMUStatePriorToCurrentPoint;",
-            "  *enterEventMode = fmi2False;",
-            "  *terminateSimulation = fmi2False;",
-            "  return fmi2OK;",
+            f'  {stem}_log(c, fmi2Error,',
+            '                "fmi2CompletedIntegratorStep: not supported");',
+            "  return fmi2Error;",
             "}",
         ]
     )

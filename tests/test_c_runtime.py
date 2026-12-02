@@ -198,6 +198,36 @@ int main() {
     return 1;
   }
 
+  fmi2EventInfo event_info{};
+  event_info.newDiscreteStatesNeeded = fmi2True;
+  event_info.terminateSimulation = fmi2True;
+  event_info.nominalsOfContinuousStatesChanged = fmi2True;
+  event_info.valuesOfContinuousStatesChanged = fmi2True;
+  event_info.nextEventTimeDefined = fmi2True;
+  event_info.nextEventTime = 7.0;
+  fmi2Boolean enter_event_mode = fmi2True;
+  fmi2Boolean terminate_simulation = fmi2True;
+  if (!ok(fmi2EnterEventMode(c) == fmi2Error,
+          "enter event mode should fail") ||
+      !ok(fmi2NewDiscreteStates(c, &event_info) == fmi2Error,
+          "new discrete states should fail") ||
+      !ok(fmi2EnterContinuousTimeMode(c) == fmi2Error,
+          "enter continuous time mode should fail") ||
+      !ok(fmi2CompletedIntegratorStep(c, fmi2False, &enter_event_mode,
+                                     &terminate_simulation) == fmi2Error,
+          "completed integrator step should fail") ||
+      !ok(event_info.newDiscreteStatesNeeded == fmi2True &&
+              event_info.terminateSimulation == fmi2True &&
+              event_info.nominalsOfContinuousStatesChanged == fmi2True &&
+              event_info.valuesOfContinuousStatesChanged == fmi2True &&
+              event_info.nextEventTimeDefined == fmi2True &&
+              event_info.nextEventTime == 7.0,
+          "event info was written") ||
+      !ok(enter_event_mode == fmi2True && terminate_simulation == fmi2True,
+          "integrator step outputs were written")) {
+    return 1;
+  }
+
   const fmi2ValueReference vr = DEMO_SCALE_VR_U_VALUE;
   const fmi2Real value = 3.0;
   if (!ok(fmi2SetReal(c, &vr, 1, &value) == fmi2OK, "set failed") ||

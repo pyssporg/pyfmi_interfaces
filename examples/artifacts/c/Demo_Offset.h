@@ -15,6 +15,19 @@ typedef enum Demo_Offset_ValueReference {
 
 enum { Demo_Offset_VrCount = 3 };
 
+typedef struct Demo_Offset_VrInfo {
+  unsigned int value_reference;
+  Demo_DataType type;
+  bool writable;
+} Demo_Offset_VrInfo;
+
+static const Demo_Offset_VrInfo Demo_Offset_VR_INFO[] = {
+  {DEMO_OFFSET_VR_BIAS, DEMO_DATA_REAL, true},
+  {DEMO_OFFSET_VR_U_VALUE, DEMO_DATA_REAL, true},
+  {DEMO_OFFSET_VR_Y_VALUE, DEMO_DATA_REAL, false},
+};
+enum { Demo_Offset_VrInfoCount = 3 };
+
 #ifdef __cplusplus
 #include <string>
 

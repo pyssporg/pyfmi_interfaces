@@ -5,10 +5,11 @@ the port payload structs and the value-reference mapping type, and one header
 per component with its FMI guid macro, its value-reference enum and its C++
 instance helper.
 
-The common header is plain C11 except for a String payload field, whose
-C++ storage is ``std::string`` because the runtime casts port storage to that
-type. Only the instance helper is always C++, because FMI 2.0 needs the storage
-and the mapping to be laid out together.
+The common header is valid C11 and C++17. A String payload field switches
+storage by language: ``std::string`` under ``__cplusplus`` because the runtime
+casts port storage to that type, and ``const char*`` for a C consumer. Only the
+instance helper is always C++, because FMI 2.0 needs the storage and the
+mapping to be laid out together.
 """
 
 from __future__ import annotations
@@ -100,13 +101,26 @@ def _data_type_tag(package: str, type_name: str) -> str:
     return f"{sanitize_identifier(package)}_DATA_{tag}"
 
 
-def _field_declaration(field: Field) -> str:
-    """C++ declaration line for one port payload field."""
-    storage = c_type(field.type_name, cpp=True)
+def _field_declaration(field: Field) -> list[str]:
+    """Declaration lines for one port payload field.
+
+    A non-String field keeps one C/C++ spelling and one line. A String field
+    switches storage by language so the common header stays valid C11: the
+    runtime's ``std::string*`` casts need ``std::string`` in C++, while a pure
+    C consumer sees ``const char*``. A fixed array keeps its ``[N]`` suffix in
+    both spellings.
+    """
     name = _escape(field.name)
-    if field.array is None:
-        return f"  {storage} {name};"
-    return f"  {storage} {name}[{field.array}];"
+    suffix = "" if field.array is None else f"[{field.array}]"
+    if field.type_name != "String":
+        return [f"  {c_type(field.type_name, cpp=True)} {name}{suffix};"]
+    return [
+        CPP_BEGIN,
+        f"  {c_type(field.type_name, cpp=True)} {name}{suffix};",
+        "#else",
+        f"  {c_type(field.type_name, cpp=False)} {name}{suffix};",
+        CPP_END,
+    ]
 
 
 def _default_text(variable: Variable) -> str:
@@ -181,7 +195,7 @@ def interface_common_header(package: str, components: Sequence[Component]) -> st
             seen.add(port.definition)
             lines.append(f"typedef struct {package}_{port.definition} {{")
             for field in port.fields:
-                lines.append(_field_declaration(field))
+                lines.extend(_field_declaration(field))
             lines.append(f"}} {package}_{port.definition};")
             lines.append("")
 
@@ -262,6 +276,36 @@ def component_header(
             "",
             f"enum {{ {stem}_VrCount = {component.vr_count} }};",
             "",
+        ]
+    )
+    if component.variables:
+        lines.extend(
+            [
+                f"typedef struct {stem}_VrInfo {{",
+                "  unsigned int value_reference;",
+                f"  {package}_DataType type;",
+                "  bool writable;",
+                f"}} {stem}_VrInfo;",
+                "",
+                f"static const {stem}_VrInfo {stem}_VR_INFO[] = {{",
+            ]
+        )
+        for variable in component.variables:
+            entry = f"{upper_stem}_VR_{sanitize_identifier(variable.c_name)}"
+            writable = "true" if variable.writable else "false"
+            lines.append(
+                f"  {{{entry}, {_data_type_tag(package, variable.type_name)}, "
+                f"{writable}}},"
+            )
+        lines.extend(
+            [
+                "};",
+                f"enum {{ {stem}_VrInfoCount = {component.vr_count} }};",
+                "",
+            ]
+        )
+    lines.extend(
+        [
             CPP_BEGIN,
             "#include <string>",
             "",

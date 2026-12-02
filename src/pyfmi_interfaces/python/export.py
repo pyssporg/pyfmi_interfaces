@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import pprint
 import re
+from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
 
 from pyfmi_interfaces.core import Reduction
@@ -60,9 +61,32 @@ def _used_imports(reduction: Reduction) -> list[str]:
     return sorted(names)
 
 
+def _canonical(value: object) -> object:
+    """Rebuild authored dicts in sorted key order, preserving everything else.
+
+    ``pprint`` prints a dataclass through its own ``repr``, so ``sort_dicts``
+    does not reach nested dictionaries. Rebuilding them makes the optional
+    ``reduction()`` literal byte-identical for dataclass-equal inputs whose
+    dictionaries were authored in a different insertion order.
+    """
+    if isinstance(value, dict):
+        return {key: _canonical(value[key]) for key in sorted(value)}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_canonical(item) for item in value)
+    if is_dataclass(value) and not isinstance(value, type):
+        return replace(
+            value,
+            **{
+                field.name: _canonical(getattr(value, field.name))
+                for field in fields(value)
+            },
+        )
+    return value
+
+
 def _body(reduction: Reduction) -> str:
     """The reduction dataclass literal, indented to sit after ``return``."""
-    text = pprint.pformat(reduction, width=88, sort_dicts=False)
+    text = pprint.pformat(_canonical(reduction), width=88, sort_dicts=False)
     return text.replace("\n", "\n    ")
 
 

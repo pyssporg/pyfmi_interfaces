@@ -395,6 +395,50 @@ def test_compatibility_reduction_round_trips_with_a_lazy_core_import(
     assert "\n    from pyfmi_interfaces.core import (\n" in suffix
 
 
+def _dict_order_reduction(*, reverse: bool) -> Reduction:
+    start = {"y": 2, "x": 1} if reverse else {"x": 1, "y": 2}
+    limits = {"max": 10.0, "min": 0.0} if reverse else {"min": 0.0, "max": 10.0}
+    component = _scale_component()
+    variables = tuple(
+        replace(variable, start=start) if variable.name == "gain" else variable
+        for variable in component.variables
+    )
+    return replace(
+        _rich_reduction(),
+        components=(
+            replace(
+                component,
+                variables=variables,
+                attributes=(("quantity", "dimensionless"), ("limits", limits)),
+            ),
+        ),
+    )
+
+
+def test_dict_insertion_order_does_not_change_rendered_bytes(
+    tmp_path: Path,
+) -> None:
+    """Equal reductions render identical JSON whatever the authored dict order."""
+    forward = _dict_order_reduction(reverse=False)
+    reverse = _dict_order_reduction(reverse=True)
+    assert forward == reverse
+
+    forward_py, forward_json = generate_python_model(forward, tmp_path / "fwd")
+    reverse_py, reverse_json = generate_python_model(reverse, tmp_path / "rev")
+    assert forward_json.read_bytes() == reverse_json.read_bytes()
+    assert forward_py.read_bytes() == reverse_py.read_bytes()
+
+    forward_inc_py, forward_inc_json = generate_python_model(
+        forward, tmp_path / "fwd-inc", include_reduction=True
+    )
+    reverse_inc_py, reverse_inc_json = generate_python_model(
+        reverse, tmp_path / "rev-inc", include_reduction=True
+    )
+    assert forward_inc_json.read_bytes() == reverse_inc_json.read_bytes()
+    assert forward_inc_py.read_bytes() == reverse_inc_py.read_bytes()
+    assert _load(forward_inc_py).reduction() == _load(reverse_inc_py).reduction()
+
+
 def test_both_artifacts_are_deterministic(tmp_path: Path) -> None:
     reduction = _rich_reduction()
 

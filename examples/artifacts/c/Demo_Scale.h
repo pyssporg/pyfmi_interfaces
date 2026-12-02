@@ -15,6 +15,19 @@ typedef enum Demo_Scale_ValueReference {
 
 enum { Demo_Scale_VrCount = 3 };
 
+typedef struct Demo_Scale_VrInfo {
+  unsigned int value_reference;
+  Demo_DataType type;
+  bool writable;
+} Demo_Scale_VrInfo;
+
+static const Demo_Scale_VrInfo Demo_Scale_VR_INFO[] = {
+  {DEMO_SCALE_VR_GAIN, DEMO_DATA_REAL, true},
+  {DEMO_SCALE_VR_U_VALUE, DEMO_DATA_REAL, true},
+  {DEMO_SCALE_VR_Y_VALUE, DEMO_DATA_REAL, false},
+};
+enum { Demo_Scale_VrInfoCount = 3 };
+
 #ifdef __cplusplus
 #include <string>
 

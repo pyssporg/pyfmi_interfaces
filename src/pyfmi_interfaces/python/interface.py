@@ -63,14 +63,17 @@ def _json_value(value: object, owner: str) -> Any:
             for index, item in enumerate(value)
         ]
     if isinstance(value, dict):
-        converted: dict[str, Any] = {}
-        for key, item in value.items():
+        for key in value:
             if not isinstance(key, str):
                 raise TypeError(
                     f"{owner} must have string keys; got {key!r} "
                     f"({type(key).__name__})"
                 )
-            converted[key] = _json_value(item, f"{owner}[{key!r}]")
+        # Canonicalize nested keys so equal dicts render identically; the
+        # document's own field order is fixed by the typed schema.
+        converted: dict[str, Any] = {}
+        for key in sorted(value):
+            converted[key] = _json_value(value[key], f"{owner}[{key!r}]")
         return converted
     raise TypeError(
         f"{owner} must be None, bool, int, finite float, str, list, tuple, "

@@ -21,6 +21,6 @@ They receive a generated runtime that exposes the standard CoSimulation entry po
 
 It fits a model built around the generated seam: regeneration replaces the plumbing and the description whole while the implementer's model file stays untouched.
 
-It strains at the binary: the runtime covers plumbing only, so equations, integration, and events remain in the model seam (`CP-005`), whose concrete shape the runtime contract fixes (`INFO-015`). The package neither compiles the sources nor assembles the packaged archive (`CP-001`).
+It strains at the binary: the runtime covers plumbing only, so equations and integration remain in the model seam (`CP-005`), whose concrete shape the runtime contract fixes (`INFO-015`); the event entry points are not implementer hooks and are reported as errors (`CP-005`). The package neither compiles the sources nor assembles the packaged archive (`CP-001`).
 
 Done for the implementer: they fill the model seam, build, and a host steps the CoSimulation without touching generated code.

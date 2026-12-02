@@ -515,7 +515,8 @@ FMI2_Export fmi2Status fmi2EnterEventMode(fmi2Component c) {
   if (h == nullptr) {
     return fmi2Error;
   }
-  return fmi2OK;
+  Demo_Offset_log(c, fmi2Error, "fmi2EnterEventMode: not supported");
+  return fmi2Error;
 }
 
 FMI2_Export fmi2Status fmi2NewDiscreteStates(
@@ -525,8 +526,8 @@ FMI2_Export fmi2Status fmi2NewDiscreteStates(
     Demo_Offset_log(c, fmi2Error, "fmi2NewDiscreteStates: null argument");
     return fmi2Error;
   }
-  *fmi2eventInfo = fmi2EventInfo{};
-  return fmi2OK;
+  Demo_Offset_log(c, fmi2Error, "fmi2NewDiscreteStates: not supported");
+  return fmi2Error;
 }
 
 FMI2_Export fmi2Status fmi2EnterContinuousTimeMode(
@@ -535,7 +536,8 @@ FMI2_Export fmi2Status fmi2EnterContinuousTimeMode(
   if (h == nullptr) {
     return fmi2Error;
   }
-  return fmi2OK;
+  Demo_Offset_log(c, fmi2Error, "fmi2EnterContinuousTimeMode: not supported");
+  return fmi2Error;
 }
 
 FMI2_Export fmi2Status fmi2CompletedIntegratorStep(
@@ -549,9 +551,9 @@ FMI2_Export fmi2Status fmi2CompletedIntegratorStep(
     return fmi2Error;
   }
   (void)noSetFMUStatePriorToCurrentPoint;
-  *enterEventMode = fmi2False;
-  *terminateSimulation = fmi2False;
-  return fmi2OK;
+  Demo_Offset_log(c, fmi2Error,
+                "fmi2CompletedIntegratorStep: not supported");
+  return fmi2Error;
 }
 
 FMI2_Export fmi2Status fmi2SetRealInputDerivatives(

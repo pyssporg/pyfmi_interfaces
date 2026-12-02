@@ -2,7 +2,7 @@
 id: CP-004
 type: capability
 title: Set a model up for first use and keep it in step when its interface changes
-summary: An implementer generates interfaces to start coding, then regenerates after an interface change; success is artifacts and implementation agreeing and compiling without hand reconciliation.
+summary: An implementer generates interfaces to start coding, then regenerates after an interface change; tests prove the model seam survives and the regenerated C++ and Modelica build, while removal cleanup stays open.
 date: 2026-12-02
 status: current
 ---
@@ -15,8 +15,10 @@ An implementer planning their first build uses this use case to know what a gene
 
 ---
 
-The implementer asks: give me the interfaces my model must satisfy, and give them to me again when the interface moves. They are the engineer writing and maintaining the implementation behind a specified interface, and they want to start from generated interfaces rather than a hand-copied variable list and to absorb an interface change without reconciling artifacts by hand.
+The implementer asks for the interfaces their model must satisfy, and for them again when the interface moves, so they can absorb a change without reconciling artifacts by hand.
 
-Done means that after every change the generated artifacts and the implementation agree, the variable contract still holds (`CP-002`), and the implementation compiles against the new artifacts. The first generation is the starting contract (`CP-001`); later consistency comes from regeneration (`INFO-004`), never from editing generated files.
+Done means the generated artifacts and implementation agree, the variable contract holds (`CP-002`), and the implementation compiles against the new artifacts. The first generation is the starting contract (`CP-001`); later consistency comes from regeneration (`INFO-004`).
 
-It fails when a change forces the implementer to hand-merge a generated file or re-copy the variable list, because regeneration replaces generated files wholesale and merges no edits. The implementer's code then belongs only to the model seam, which is created once and never rewritten (`CP-005`).
+It fails when a change forces a hand-merge of a generated file or a re-copied variable list: regeneration replaces generated files whole and merges no edits. The implementer's code belongs only to the model seam, created once and never rewritten (`CP-005`).
+
+Proven for an additive change (`tests/test_regeneration.py`): markers in both model seams survive regeneration, generated surfaces change, the C++ sources compile with `g++`, and `omc` checks the Modelica package. Generated files are replaced whole. Unproven: removed-component cleanup leaves stale files, and only `linux64` is exercised.

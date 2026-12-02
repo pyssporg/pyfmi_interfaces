@@ -220,3 +220,121 @@ def test_two_runs_are_byte_identical(tmp_path: Path) -> None:
     assert (first / "Demo.sysml").read_bytes() == (
         second / "Demo.sysml"
     ).read_bytes()
+
+
+def _quoted_component() -> Component:
+    return Component(
+        name="A B",
+        doc=None,
+        parameters=(Field("label", "String"),),
+        ports=(
+            PortGroup(
+                name="u x",
+                definition="Signal Port",
+                direction="in",
+                causality="input",
+                fields=(Field("u x", "Real"),),
+                doc=None,
+            ),
+        ),
+        variables=(
+            Variable(
+                name="label",
+                type_name="String",
+                causality="parameter",
+                variability="fixed",
+                value_reference=0,
+                index=1,
+                description=None,
+                member="label",
+                start="hello",
+                start_text="hello",
+            ),
+        ),
+    )
+
+
+def _keyword_component() -> Component:
+    return Component(
+        name="part",
+        doc=None,
+        parameters=(),
+        ports=(
+            PortGroup(
+                name="in",
+                definition="port",
+                direction="in",
+                causality="input",
+                fields=(Field("value", "Real"),),
+                doc=None,
+            ),
+        ),
+        variables=(),
+    )
+
+
+def _quoted_reduction() -> Reduction:
+    return Reduction(
+        components=(_quoted_component(), _keyword_component()),
+        identity=ExportIdentity("A B", True),
+        package="Demo-X",
+        experiment=None,
+        root=None,
+    )
+
+
+EXPECTED_QUOTED = """\
+package 'Demo-X' {
+  port def 'Signal Port' {
+    attribute 'u x' : Real;
+  }
+
+  port def 'port' {
+    attribute value : Real;
+  }
+
+  part def 'A B' {
+    attribute label : String = "hello";
+    in port 'u x' : 'Signal Port';
+  }
+
+  part def 'part' {
+    in port 'in' : 'port';
+  }
+}
+"""
+
+
+def test_non_bare_and_keyword_names_and_string_start() -> None:
+    """Names that are not bare ASCII quote with single quotes; strings quote."""
+    text = render_sysml(_quoted_reduction())
+
+    assert text == EXPECTED_QUOTED
+    assert 'package "Demo-X"' not in text
+    assert "part def part {" not in text
+    assert "in port in : port;" not in text
+    assert 'attribute label : String = "hello";' in text
+
+
+def test_sysmlpy_accepts_quoted_names_and_string_start(tmp_path: Path) -> None:
+    """Drift caught: the view is not valid SysML v2 per the sysmlpy parser."""
+    sysmlpy = pytest.importorskip(
+        "sysmlpy", reason="sysmlpy parser is not installed"
+    )
+
+    path = generate_sysml(_quoted_reduction(), tmp_path)[0]
+
+    sysmlpy.loads(path.read_text(encoding="utf-8"))
+
+
+def test_pycps_sysml2_accepts_quoted_names_and_string_start(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: the view is not valid SysML v2 per the pycps parser."""
+    pycps_sysml2 = pytest.importorskip(
+        "pycps_sysml2", reason="pycps_sysml2 parser is not installed"
+    )
+
+    path = generate_sysml(_quoted_reduction(), tmp_path)[0]
+
+    assert pycps_sysml2.load(path) is not None

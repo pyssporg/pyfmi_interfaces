@@ -9,7 +9,7 @@ summary: The actor-visible scenarios a consumer of the generated representations
 
 <!-- pb:index:start -->
 <!-- GENERATED FILE — do not edit. Regenerate with `pb registers`. -->
-- **CP-004** [Set a model up for first use and keep it in step when its interface changes](set-a-model-up-for-first-use-and-keep-it-in-step-when-its-interface-changes.md) — An implementer generates interfaces to start coding, then regenerates after an interface change; success is artifacts and implementation agreeing and compiling without hand reconciliation.
+- **CP-004** [Set a model up for first use and keep it in step when its interface changes](set-a-model-up-for-first-use-and-keep-it-in-step-when-its-interface-changes.md) — An implementer generates interfaces to start coding, then regenerates after an interface change; tests prove the model seam survives and the regenerated C++ and Modelica build, while removal cleanup stays open.
 - **CP-007** [Hand an FMI host a description it can load](hand-an-fmi-host-a-description-it-can-load.md) — An integrator gives an FMI host the interface description it loads and finds the same variable set the model will implement.
 - **CP-008** [Give a C host a value-reference map it can link against](give-a-c-host-a-value-reference-map-it-can-link-against.md) — A C implementer builds against generated headers that name every variable's value reference and memory layout without a hand-copied map.
 - **CP-009** [Start a C++ model from supplied CoSimulation entry points](start-a-c-model-from-supplied-cosimulation-entry-points.md) — A C++ implementer fills a model seam while generated code supplies the CoSimulation entry points and a runtime that steps the model.

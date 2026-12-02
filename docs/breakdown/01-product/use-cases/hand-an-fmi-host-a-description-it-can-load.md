@@ -17,7 +17,7 @@ An integrator preparing an FMI host uses this scenario to know the description i
 
 The integrator asks: "give me the interface description my host reads, and let it match the model I am about to build."
 
-They receive an FMI 2.0 description naming the system and each component, listing every variable with its type, causality, and start, and carrying a stable identity. The description is the host's view of the same variable set every other representation carries (`CP-002`), and it is one distinct deliverable rather than a headline over the rest (`CP-006`).
+They receive an FMI 2.0 description naming the system and each component, listing every variable with its type and causality, the starts the interface defines, and a stable identity. The description is the host's view of the same variable set every other representation carries (`CP-002`), and it is one distinct deliverable rather than a headline over the rest (`CP-006`).
 
 It fits the first build and every regeneration: the caller rebuilds the description from the same interface model, so a changed variable appears without hand editing.
 

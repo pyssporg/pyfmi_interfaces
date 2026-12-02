@@ -10,7 +10,7 @@ summary: Per-family emitters, the CLI, and the pyssp_standard API facts they rel
 <!-- pb:index:start -->
 <!-- GENERATED FILE — do not edit. Regenerate with `pb registers`. -->
 - **INFO-005** [modelDescription generation](model-description.md) — model_description/document.py is the one emitter; it assembles a pyssp_standard FMI 2 document from the reduction, serializes, validates, and writes it.
-- **INFO-006** [C header generation](c-headers.md) — generate_c_headers writes one plain-C common header plus one header per component; generate_c_runtime regenerates them too, and a direct FMU model uses a single-name header.
+- **INFO-006** [C header generation](c-headers.md) — generate_c_headers writes one common header that compiles as C11 and C++17 plus one header per component, with C-visible writability metadata and a C++17 instance helper; a direct FMU model uses a single-name header.
 - **INFO-007** [Modelica generation](modelica.md) — generate_modelica writes a configurable root package with undirected connectors plus, per component, a generated partial model whose port instances carry direction, and an implementer-owned model created once.
 - **INFO-008** [FMU packaging](packaging.md) — pyfmi_interfaces has no archive writer; FMU.stage and FMU.package own layout, validation, staging, and archive verification, and the CLI binds only the linux64 platform and FMI version.
 - **INFO-009** [CLI](cli.md) — The pyfmi entry point has one package subcommand, prints one written path per line, exits 1 on handled input errors, and leaves argument errors at argparse's exit 2.
