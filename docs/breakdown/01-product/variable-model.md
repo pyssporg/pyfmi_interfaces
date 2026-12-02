@@ -22,6 +22,8 @@ are unique within each component.
 
 The set covers typed parameters, fixed lists expanded to scalars, port fields
 under dotted names, discrete non-Real values, and inputs that carry a neutral
-start while outputs omit one. How that set is composed and numbered is the input
+start while outputs omit one. A producer may also supply each variable's `unit`
+and `initial`; both pass through to the FMI document verbatim and are never
+authored or inferred here. How that set is composed and numbered is the input
 model's design (`INFO-003`); the generated header's first-use order is
 `INFO-006`'s.

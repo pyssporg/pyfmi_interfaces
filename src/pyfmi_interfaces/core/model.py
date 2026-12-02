@@ -49,7 +49,8 @@ class Variable:
 
     ``start`` is the authored typed value (the neutral ``INPUT_START`` value
     for an input); ``start_text`` is that value already formatted for FMI, so no
-    generator formats a value.
+    generator formats a value. ``unit`` and ``initial`` are producer-supplied
+    FMI attributes passed through verbatim; the library never invents them.
     """
 
     name: str
@@ -62,6 +63,8 @@ class Variable:
     member: str
     start: object | None = None
     start_text: str | None = None
+    unit: str | None = None
+    initial: str | None = None
 
     @property
     def writable(self) -> bool:
@@ -110,7 +113,10 @@ class Component:
     """A leaf part definition and its complete FMI interface.
 
     ``attributes`` keeps the authored part-definition attributes as
-    ``(name, value)`` pairs in declaration order.
+    ``(name, value)`` pairs in declaration order. ``capabilities`` carries
+    producer-supplied extra FMI interface attributes, already formatted, emitted
+    verbatim. ``initial_unknowns`` overrides the ``ModelStructure``
+    ``InitialUnknowns`` indices; ``None`` keeps the output-derived default.
     """
 
     name: str
@@ -119,6 +125,8 @@ class Component:
     ports: tuple[PortGroup, ...]
     variables: tuple[Variable, ...]
     attributes: tuple[tuple[str, object], ...] = ()
+    capabilities: tuple[tuple[str, str], ...] = ()
+    initial_unknowns: tuple[int, ...] | None = None
 
     @property
     def outputs(self) -> tuple[Variable, ...]:
@@ -181,6 +189,8 @@ class Reduction:
     name, ``attributes`` the root part definition's authored attributes, and
     ``experiment`` the export unit's optional default experiment. A caller that
     already holds a ``Reduction`` can run any generator from that object alone.
+    ``generation_tool`` is a producer-supplied ``generationTool`` string; ``None``
+    keeps the package's default.
     """
 
     components: tuple[Component, ...]
@@ -189,6 +199,7 @@ class Reduction:
     experiment: Experiment | None = None
     root: str | None = None
     attributes: tuple[tuple[str, object], ...] = ()
+    generation_tool: str | None = None
 
 
 def select_component(reduction: Reduction, name: str) -> Component:

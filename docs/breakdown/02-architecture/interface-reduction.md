@@ -32,5 +32,12 @@ and `out` is an output; Integer, Boolean, and String are discrete and only Real
 is continuous; inputs carry a neutral start and outputs omit one; value
 references are unique within a component and restart at zero per component.
 
+The types also carry producer-supplied passthrough values: `Variable` has optional
+`unit` and `initial`, `Component` has extra interface `capabilities` and an
+optional `initial_unknowns` index override, and `Reduction` has an optional
+`generation_tool`. These are emitted verbatim for callers that supply them and
+never authored or invented by this package; their defaults leave existing
+reductions unchanged.
+
 The product requirement is `CP-002`; registry dispatch is `INFO-023`; identity
 and clock are `INFO-004`.

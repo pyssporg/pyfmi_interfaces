@@ -4,9 +4,11 @@ The variable set, the causalities, and the start values come from
 :mod:`pyfmi_interfaces.core`; this module maps that reduction onto the
 ``pyssp_standard`` FMI 2 document model, adds the one extension point that model
 does not represent — ordered, tool-independent ``VendorAnnotations`` — and
-serializes the result. The document is validated before it reaches disk, so a
-file this module writes is one the library's own XSD and semantic validators
-accept.
+serializes the result. Producer-supplied passthrough attributes (variable
+``unit``/``initial``, interface ``capabilities``, ``generationTool``) are copied
+verbatim and never authored or invented here. The document is validated before
+it reaches disk, so a file this module writes is one the library's own XSD and
+semantic validators accept.
 
 The generation clock and the component ``guid`` live in
 :mod:`pyfmi_interfaces.core.identity`: identity is frozen for cross-library
@@ -84,12 +86,17 @@ def model_description_document(
     *,
     generation_time: datetime | None = None,
     include_default_experiment: bool = True,
+    include_generation_time: bool = True,
 ) -> Fmi2ModelDescriptionDocument:
     """The FMI 2.0 document for one component, before serialization.
 
     ``reduction`` is the interface model; it already fixes the export root and
     the array index base. ``include_default_experiment=False``
     omits ``DefaultExperiment`` even when the reduction carries an experiment.
+    ``include_generation_time=False`` omits ``generationDateAndTime``.
+    ``reduction.generation_tool``, the component ``capabilities``, and each
+    variable's ``unit``/``initial`` are producer-supplied passthrough values,
+    emitted verbatim and never invented here.
     """
     if isinstance(component, str):
         component = select_component(reduction, component)
@@ -101,19 +108,34 @@ def model_description_document(
     )
 
     outputs = [Fmi2Unknown(index=variable.index) for variable in component.outputs]
+    if component.initial_unknowns is None:
+        initial_unknowns = [
+            Fmi2Unknown(index=variable.index) for variable in component.outputs
+        ]
+    else:
+        initial_unknowns = [
+            Fmi2Unknown(index=index) for index in component.initial_unknowns
+        ]
     return Fmi2ModelDescriptionDocument(
         root=Fmi2ElementInfo(tag="fmiModelDescription"),
         fmi_version=FMI_VERSION,
         model_name=identity.model_name(component.name),
         guid=resolve_guid(identity, component.name),
         description=component.doc or None,
-        generation_tool=GENERATION_TOOL,
-        generation_date_and_time=format_generation_time(generation_time),
+        generation_tool=reduction.generation_tool or GENERATION_TOOL,
+        generation_date_and_time=(
+            format_generation_time(generation_time)
+            if include_generation_time
+            else None
+        ),
         variable_naming_convention="structured",
         # Both fields are required: the codec emits the interface element only
         # when it has an interface type *and* its attributes.
         interface_type="CoSimulation",
-        capabilities=Fmi2InterfaceAttributes(model_identifier=component.name),
+        capabilities=Fmi2InterfaceAttributes(
+            model_identifier=component.name,
+            extra_attributes=dict(component.capabilities),
+        ),
         variables=[
             Fmi2ScalarVariable(
                 name=variable.name,
@@ -123,14 +145,14 @@ def model_description_document(
                 causality=variable.causality,
                 variability=variable.variability,
                 start=variable.start_text,
+                unit=variable.unit,
+                initial=variable.initial,
             )
             for variable in component.variables
         ],
         model_structure=Fmi2ModelStructure(
             outputs=outputs,
-            initial_unknowns=[
-                Fmi2Unknown(index=variable.index) for variable in component.outputs
-            ],
+            initial_unknowns=initial_unknowns,
         ),
         default_experiment=experiment,
     )
@@ -142,6 +164,7 @@ def render_model_description(
     *,
     generation_time: datetime | None = None,
     include_default_experiment: bool = True,
+    include_generation_time: bool = True,
 ) -> str:
     """Serialize and validate one component's model description."""
     document = model_description_document(
@@ -149,6 +172,7 @@ def render_model_description(
         component,
         generation_time=generation_time,
         include_default_experiment=include_default_experiment,
+        include_generation_time=include_generation_time,
     )
     xml = Fmi2ModelDescriptionXmlCodec().serialize(document)
     Fmi2ModelDescriptionValidator().validate(document, xml)
@@ -162,6 +186,7 @@ def generate_model_description(
     component: str | None = None,
     generation_time: datetime | None = None,
     include_default_experiment: bool = True,
+    include_generation_time: bool = True,
 ) -> list[Path]:
     """Write ``<output_dir>/<Component>/modelDescription.xml`` per leaf.
 
@@ -171,7 +196,8 @@ def generate_model_description(
     ``generationDateAndTime``; ``None`` stamps the fixed default epoch
     (2000-01-01T00:00:00Z), so an un-injected build is byte-reproducible, a
     naive time is refused. ``include_default_experiment=False`` omits
-    ``DefaultExperiment`` from every written document.
+    ``DefaultExperiment`` from every written document;
+    ``include_generation_time=False`` omits ``generationDateAndTime``.
     """
     if generation_time is not None:
         format_generation_time(generation_time)
@@ -188,6 +214,7 @@ def generate_model_description(
             candidate,
             generation_time=generation_time,
             include_default_experiment=include_default_experiment,
+            include_generation_time=include_generation_time,
         )
         xml = Fmi2ModelDescriptionXmlCodec().serialize(document)
         Fmi2ModelDescriptionValidator().validate(document, xml)
