@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- A representation registry: `Representation`, `register`, `representations`,
+  `export`, and `export_all`, with the six built-in representations registered
+  in fixed order.
+- Peer SysML v2 (`generate_sysml`) and Python model (`generate_python_model`)
+  representations, exported from the same caller-built `Reduction`.
+- Contract and component tests for the registry, SysML, the Python model, and
+  the example artifacts.
+
+### Changed
+
+- Present `pyfmi_interfaces` as a representation generator; `.fmu` packaging
+  remains upstream in `pyssp_standard`.
+- Rework the product breakdown and the example: two components share one port
+  definition, and the generated artifacts are checked in as reference output.
+
+### Docs
+
+- Rebuild the intent, product, architecture, implementation, verification,
+  operation, and evolution layers around the representation model.
+
 ## [0.5.3] - 2026-11-24
 
 ### Changed

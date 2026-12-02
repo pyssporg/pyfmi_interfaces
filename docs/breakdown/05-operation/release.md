@@ -2,7 +2,7 @@
 id: INFO-011
 type: info
 title: Release process
-summary: Tag the single-sourced 0.5.3 version after a green matrix, let wheels.yml publish the wheel and sdist, and smoke-test the wheel in a clean venv.
+summary: Tag the single-sourced version after a green matrix, let wheels.yml publish the wheel and sdist, and smoke-test the wheel in a clean venv.
 date: 2026-12-02
 status: current
 ---
@@ -15,7 +15,7 @@ The maintainer cutting a release uses this runbook to set the version, tag, and 
 
 ---
 
-The version is single-sourced in `pyfmi_interfaces.__version__` (`src/pyfmi_interfaces/__init__.py:74`); setuptools reads it through `dynamic = ["version"]` (`pyproject.toml:7`), and the current release is 0.5.3 (`CHANGELOG.md:8`). Cut a release in this order:
+The version is single-sourced in `pyfmi_interfaces.__version__` (`src/pyfmi_interfaces/__init__.py:74`); setuptools reads it through `dynamic = ["version"]` (`pyproject.toml:7`), and the current release is the top `CHANGELOG.md` entry. Cut a release in this order:
 
 1. Confirm `main` is green on Python 3.11 and 3.12 (`.github/workflows/tests.yml:15`) and the tree is clean.
 2. Set `__version__` to the release version and commit it; the tag must equal it.
