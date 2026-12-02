@@ -1,6 +1,6 @@
 ---
 title: Architecture
-summary: High-level design: decomposition, the input interface, the export registry, and determinism.
+summary: High-level design: decomposition, the input interface, the export registry, determinism, and dependency and external-import bounds.
 ---
 
 # Architecture
@@ -13,4 +13,6 @@ summary: High-level design: decomposition, the input interface, the export regis
 - **INFO-003** [Interface reduction](interface-reduction.md) — core/ owns the interface model; a caller constructs one Reduction, and this leaf owns how its types compose the variable set, with identity and registry rules owned elsewhere.
 - **INFO-004** [Determinism model](determinism.md) — Reproducibility is designed: the guid, the generation clock, and archive metadata are pinned so the same reduction and clock produce identical bytes, and any unpinned input breaks it.
 - **INFO-023** [Representation export](representation-export.md) — One Representation seam and registry map a caller-built Reduction onto six peer outputs; export writes one, export_all writes one directory per name, names are validated first, and .fmu packaging stays outside.
+- **INFO-024** [Dependency management and limitations](dependency-management-and-limitations.md) — One direct-URL pyssp_standard pin, the allowed external imports, and the install, platform, and build bounds.
+- **INFO-025** [External Python libraries](external-python-libraries.md) — Per-library role, gain, and limitation: runtime pyssp_standard, build/test tools, reserved fmpy, undeclared tomli fallback, and forbidden parsers.
 <!-- pb:index:end -->

@@ -9,7 +9,7 @@ summary: Current-state record of the FMI interface representation exporter.
 
 <!-- pb:index:start -->
 <!-- GENERATED FILE — do not edit. Regenerate with `pb registers`. -->
-- [Architecture](02-architecture/INDEX.md) — High-level design: decomposition, the input interface, the export registry, and determinism.
+- [Architecture](02-architecture/INDEX.md) — High-level design: decomposition, the input interface, the export registry, determinism, and dependency and external-import bounds.
 - [Evolution](06-evolution/INDEX.md) — Open improvements and investigations, and the completed work record.
 - [Implementation](03-implementation/INDEX.md) — Per-family emitters, the CLI, and the pyssp_standard API facts they rely on.
 - [Intent](00-intent/INDEX.md) — Why pyfmi_interfaces exists, what it commits to, and what it refuses.
