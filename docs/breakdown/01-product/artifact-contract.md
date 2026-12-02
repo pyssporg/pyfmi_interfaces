@@ -1,29 +1,24 @@
 ---
 id: CP-001
 type: capability
-title: FMI 2.0 CoSimulation artifact contract
-summary: Six outputs from one reduction: a validated modelDescription, C interface headers, C++17 runtime sources with a model seam, a Modelica package with an implementer model, and a deterministically packaged .fmu.
-date: 2026-11-17
+title: Representation contract
+summary: Six peer representations of one reduction share the same input, while .fmu packaging stays separate.
+date: 2026-12-02
 status: current
 ---
 
-# FMI 2.0 CoSimulation artifact contract
+# Representation contract
 
-All outputs read the one `Reduction` from `core/`:
+## Purpose
 
-- `modelDescription.xml`, validated through `pyssp_standard.standard.fmi2`;
-- C interface headers `<prefix>_InterfaceCommon.h` and one `<prefix>_<Component>.h` per exported component;
-- C++17 runtime with C linkage: `<stem>_fmi.cpp`, `<stem>_hooks.h`, and the bundled headers under `<out>/fmi2/`, all regenerated whole;
-- the model seam `<stem>_model.cpp`, created once and never rewritten, with five hooks and an implementer-owned `user_data` that survives `fmi2Reset` (`CP-005`);
-- a Modelica package: connector set, `<Name>_Interface` partial models, and `<Name>` implementer models created once and never rewritten;
-- the packaged `.fmu`, written by `pyssp_standard.FMU` through `pyfmi package`; this package writes no archive.
+An integrator choosing artifacts uses this node to see the six representations and their one shared input; without it, packaging is mistaken for a seventh representation.
 
-Archive layout: `modelDescription.xml` at the zip root, never nested; `binaries/linux64/<modelIdentifier>.so`, built by the consumer and executable; `sources/` for the `--header` files; `resources/` and `documentation/` only when supplied.
+---
 
-`modelDescription.xml` carries `fmiVersion="2.0"`, a `modelName`, and a `guid`; exactly one `CoSimulation` element with `modelIdentifier`; a unique `name` and `valueReference` and exactly one typed child per `ScalarVariable`; index-ordered `ModelStructure/Outputs` and `InitialUnknowns` without duplicates; it passes `Fmi2ModelDescriptionValidator`, semantic and XSD.
+The package promises six peer representations of one caller-built `Reduction`: modelDescription XML, C interface headers, a C++ runtime, a Modelica package, a SysML v2 interface view, and a Python model module. All six read that single reduction as their only model input and return the artifacts they write; none consumes another representation, and none parses its own output back.
 
-Consistency: modelDescription, C headers, and C++ runtime carry the same numbered set from the one reduction; the Modelica package mirrors the same names and order, and the packager copies the files; the binary stem equals the `modelIdentifier`; repacking equal inputs yields identical bytes; `generationDateAndTime` comes from the injected clock, not the wall clock.
+Because all six derive from the same reduction, they present one variable set, not six independently derived ones (`CP-002`). Asking for one or all returns the same interface in different forms.
 
-The schema allows more than this contract emits: optional FMI features the
-`Reduction` does not carry, authoring attributes included, are absent rather
-than invented.
+`.fmu` packaging is deliberately not a representation. It takes an already generated modelDescription and a built binary and wraps them into an archive; it is the caller's separate step, and this package writes no archive itself (`INFO-008`).
+
+The promise is peer status and a shared input, not identical content: each representation exposes what its target format can carry. Registration, naming, and listing order are `INFO-023`'s, and evidence that the representations agree is `TEST-002`'s.

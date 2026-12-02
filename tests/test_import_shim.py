@@ -23,7 +23,16 @@ def test_legacy_name_reexports_the_public_surface():
 
 @pytest.mark.parametrize(
     "subpackage",
-    ["c", "core", "model_description", "modelica", "fmu", "cli"],
+    [
+        "c",
+        "core",
+        "model_description",
+        "modelica",
+        "fmu",
+        "python",
+        "sysml",
+        "cli",
+    ],
 )
 def test_subpackages_import_under_the_legacy_name(subpackage):
     legacy = importlib.import_module(f"pyfmi_sysml2.{subpackage}")

@@ -2,40 +2,21 @@
 id: INFO-008
 type: info
 title: FMU packaging
-summary: pyfmi_interfaces has no archive writer and no local staging layer; pyssp_standard's FMU.stage and FMU.package own layout, validation, staging, archive verification, and determinism, and the CLI calls FMU.package directly.
-date: 2026-11-17
+summary: pyfmi_interfaces has no archive writer; FMU.stage and FMU.package own layout, validation, staging, and archive verification, and the CLI binds only the linux64 platform and FMI version.
+date: 2026-12-02
 status: current
 ---
 
 # FMU packaging
 
-`pyfmi_interfaces` has no archive writer and no local staging layer. Packaging
-lives in `pyssp_standard`'s `FMU` facade; `fmu/__init__.py` only binds the
-command line to it:
+## Purpose
 
-```python
-FMU.package(
-    args.output,
-    model_description=args.model_description,
-    binaries={args.platform: args.binary},
-    sources=args.header,
-    resources=args.resource,
-    documentation=args.documentation,
-    fmi_version="2.0",
-)
-```
+An integrator packing a built FMU uses this contract to know that this package writes no archive and which layout the upstream facade guarantees; without it, a second writer or an unverified archive would appear.
 
-Policy lives at the point of emission: `--model-description` and `--binary`
-are required, and `--platform` accepts only `linux64` (argparse `choices`,
-default `linux64`). Passing `fmi_version="2.0"` makes the facade reject other
-versions. A direct Python caller imports `FMU` from `pyssp_standard` and chooses
-its own platform token and version.
+---
 
-`FMU.stage` owns layout and validation: the FMI 2.0 gate, `modelIdentifier`
-against each binary stem, directory expansion, duplicate-name refusal, group
-placement, and the executable bit. `FMU.package` owns staging (temporary unless
-`stage_dir` is given) and verifies `modelDescription.xml` at the root and the
-binary under `binaries/<platform>/`.
+`pyfmi_interfaces` has no archive writer and no local staging layer; `fmu/__init__.py` only binds the command line to `pyssp_standard.FMU` (`fmu/__init__.py:71`). `FMU.stage` owns layout and validation: the FMI 2.0 gate, `modelIdentifier` against each binary stem, directory expansion, duplicate-name refusal, group placement, and the executable bit (`pyssp_standard/facades/fmu.py:156`). `FMU.package` owns temporary or explicit staging and verifies `modelDescription.xml` at the zip root and the binary under `binaries/<platform>/` (`pyssp_standard/facades/fmu.py:236`).
 
-Determinism stays with `package_archive`: FMI epoch timestamps, sorted entries,
-`0o644` metadata modes, and `0o755` under `binaries/`.
+The archive layout is fixed: `modelDescription.xml` at the zip root, never nested; `binaries/linux64/<modelIdentifier>.so`; `sources/` for each `--header`; and `resources/` and `documentation/` only when supplied (`tests/test_package.py:162`). The CLI pins `linux64` and passes `fmi_version="2.0"`; a direct caller imports `FMU` and chooses its own platform token and version (`fmu/__init__.py:70`).
+
+`package_archive` owns sorted entries, the FMI epoch, and normalized modes, recorded in `INFO-010`; the determinism model is `INFO-004`.

@@ -21,6 +21,8 @@ from pyfmi_interfaces import (
     generate_c_runtime,
     generate_model_description,
     generate_modelica,
+    generate_python_model,
+    generate_sysml,
 )
 from pyfmi_interfaces.core.model import (
     Component,
@@ -128,6 +130,8 @@ def test_every_emitter_accepts_a_reduction(tmp_path: Path) -> None:
     headers = generate_c_headers(reduction, tmp_path / "c")
     runtime = generate_c_runtime(reduction, tmp_path / "rt")
     modelica = generate_modelica(reduction, tmp_path / "mo")
+    python = generate_python_model(reduction, tmp_path / "py")
+    sysml = generate_sysml(reduction, tmp_path / "sysml")
 
     assert [path.name for path in descriptions] == ["modelDescription.xml"]
     assert [path.name for path in headers] == [
@@ -137,6 +141,16 @@ def test_every_emitter_accepts_a_reduction(tmp_path: Path) -> None:
     assert "Demo_Scale_fmi.cpp" in [path.name for path in runtime]
     assert "Demo_Scale_model.cpp" in [path.name for path in runtime]
     assert "Scale_Interface.mo" in [path.name for path in modelica]
+    assert [path.name for path in python] == ["Demo.py"]
+    assert [path.name for path in sysml] == ["Demo.sysml"]
+
+    python_text = python[0].read_text(encoding="utf-8")
+    assert "def reduction()" in python_text
+    assert "from pyfmi_interfaces.core import" in python_text
+
+    sysml_text = sysml[0].read_text(encoding="utf-8")
+    assert "part def Scale" in sysml_text
+    assert "in port u : Signal;" in sysml_text
 
     xml = descriptions[0].read_text(encoding="utf-8")
     assert 'modelName="Root.Scale"' in xml

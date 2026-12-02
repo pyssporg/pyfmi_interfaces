@@ -5,7 +5,7 @@ family exports a :class:`~pyfmi_interfaces.core.cli.Command` registry; collectin
 them here in ``--help`` order is the whole dispatcher. The shared option
 spellings live in :mod:`pyfmi_interfaces.core.cli`.
 
-The four generators are Python functions; ``pyfmi package`` is the only command.
+The generators are Python functions; ``pyfmi package`` is the only command.
 An output location in and one written path on stdout is the shape. Argument
 errors are argparse's (exit 2), packaging errors are reported without a traceback
 (exit 1), and anything unexpected propagates.

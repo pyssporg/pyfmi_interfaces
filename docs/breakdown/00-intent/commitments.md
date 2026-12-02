@@ -2,34 +2,28 @@
 id: INFO-017
 type: info
 title: Commitments
-summary: The artifact boundary, one interface model, one FMI serializer, upstream packaging, reproducibility, the reduction contract, regeneration, generated plumbing, and no build step.
-date: 2026-11-17
+summary: One source of truth, outputs never inputs, reproducible output, generated plumbing not model behaviour, and no build or packaging step.
+date: 2026-12-02
 status: current
 ---
 
 # Commitments
 
-Nine rules bind every change; a change that breaks one needs a vision edit
-first.
+## Purpose
 
-- **The artifact is the library boundary.** Only FMI XML, C headers, C++ runtime
-  sources, Modelica text, and the `.fmu` archive cross to another project.
-- **One interface model.** Every generator reads the `Reduction` the caller
-  constructs; that reduction is the complete input.
-- **One FMI serializer.** FMI XML is built, serialized, and validated only
-  through `pyssp_standard.standard.fmi2`.
-- **Packaging is upstream.** `pyfmi package` delegates to `pyssp_standard.FMU`;
-  no archive writer lives here.
-- **Reproducibility is a feature.** The same `Reduction` and injected
-  `generation_time` produce byte-identical files, archive included.
-- **The reduction is the contract.** Every generator reads the variable set and
-  primitive spelling through `pyfmi_interfaces.core`, never a private copy, so the
-  artifacts cannot disagree about either.
-- **Regeneration is the update path.** Generated surfaces are replaced whole,
-  never patched; re-running the generators absorbs an interface change. The
-  implementer's model file is the exception: created once, never rewritten.
-- **Plumbing is generated; the model is not.** The runtime implements the FMI
-  2.0 entry points from the variable set; equations, integration, and event
-  logic stay in `<stem>_model.cpp` (C++) or `<Name>.mo` (Modelica).
-- **The library does not build.** It writes C++ sources and never invokes a
-  compiler, emits a build system, or packages an unbuilt binary.
+A reviewer checking a change against the project's binding principles uses this node as the invariant list; without it, a change that breaks the project's stance lands unnoticed.
+
+---
+
+Five principles bind every change; breaking one needs a vision edit.
+
+- **One source of truth.** Every representation comes from the one interface
+  model the caller builds; the package never derives a second model.
+- **Outputs, never inputs.** Representations are generated, never read back as
+  an exporter input.
+- **Reproducible output.** The same interface model and the same injected clock
+  produce byte-identical artifacts.
+- **Generate plumbing, not model behaviour.** The runtime is generated;
+  equations, integration, and event logic stay with the implementer.
+- **Do not build or package.** The package writes sources and artifacts; it
+  never compiles them or writes an archive.

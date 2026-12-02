@@ -12,6 +12,10 @@ from pyssp_standard import FMU
 
 from pyfmi_interfaces.core.cli import Command, print_paths
 
+#: Packaging consumes a built modelDescription and binary, so it is not a
+#: representation of a reduction.
+REPRESENTATIONS = ()
+
 
 def _configure(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(

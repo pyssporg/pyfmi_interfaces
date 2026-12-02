@@ -1,36 +1,25 @@
 ---
 id: TEST-002
 type: test
-title: Cross-artifact consistency gate
-summary: check_artifacts() reads modelDescription, the C header, and the packed FMU with independent parsers and proves they describe one component; mutation tests prove it fails when one is broken.
-date: 2026-11-17
+title: Contract-level agreement
+summary: The contract suite proves every emitter runs from a Reduction alone and reproducibly, the header GUID matches the document, the document emitter round-trips against XSD, and the registry validates every name before dispatching in fixed order.
+date: 2026-12-02
 status: current
 ---
 
-# Cross-artifact consistency gate
+# Contract-level agreement
 
-`tests/test_cross_artifact.py` writes the three serialized artifacts for each
-fixture, then reads them back with parsers that do not share code with the
-writers: the FMI codec and `ElementTree` for XML, regular expressions for the
-header, `zipfile` for the archive. `check_artifacts()` asserts three equalities:
+## Purpose
 
-- **VR set** — every `valueReference` in `modelDescription.xml` appears in the
-  component header's VR enum, and the enum has no extra entry; the identifiers
-  are re-derived by the gate, not imported from the generator.
-- **Identifier** — the `modelIdentifier` equals the stem of the binary stored
-  under `binaries/<platform>/`, and the header's prefix names the same package.
-- **Causality** — every `causality="output"` variable is in
-  `ModelStructure/Outputs` and `InitialUnknowns`, index-ordered, and the
-  generated VR map marks exactly those variables non-writable.
+The maintainer changing an emitter or the registry uses this node to see which cross-writer agreements are enforced and where; without it, one representation can drift from the others and still pass its own component tests.
 
-The gate has teeth by mutation. Each of these must raise `ArtifactMismatch`:
+---
 
-- dropping a ScalarVariable from the XML;
-- dropping an enumerator from the header;
-- renaming `modelIdentifier`;
-- renaming the packaged binary;
-- flipping an output's causality to input.
+The `contract` marker owns one fault: two writers that should agree diverge while each stays internally valid. Three files carry it.
 
-The fixtures are generated into a temporary directory, so the gate proves the
-current code; the goldens prove the bytes have not moved. The C++ runtime and
-the Modelica package carry their own compile and build oracles (`TEST-003`).
+- Every emitter accepts a caller-built `Reduction` and nothing else, and two runs from one reduction are byte-identical (`tests/test_reduction_inputs.py:123`, `tests/test_reduction_inputs.py:162`).
+- The C header's GUID macro equals the modelDescription `guid` over default, bare, and braced overrides (`tests/test_reduction_inputs.py:174`).
+- The single document emitter parses and re-serializes byte-identically, keeps annotation names, order, and payloads, and validates against the FMI 2.0 XSD (`tests/test_model_description_annotations.py:110`, `tests/test_model_description_annotations.py:119`, `tests/test_model_description_annotations.py:216`).
+- The registry lists the six built-ins in fixed order, `export`/`export_all` write one directory per name, and every name is validated before any file is written (`tests/test_representations.py:114`, `tests/test_representations.py:145`, `tests/test_representations.py:171`).
+
+There is no separate cross-artifact parser or mutation harness; agreement is asserted by these direct comparisons. A new emitter that bypasses the reduction, or a registry change that writes before validating, fails here rather than at the component or system level.

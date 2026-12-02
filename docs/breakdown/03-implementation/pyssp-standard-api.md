@@ -2,51 +2,28 @@
 id: INFO-010
 type: info
 title: pyssp_standard API facts
-summary: The codec returns str, interface type and capabilities are both required, Boolean starts are text, ModelStructure indexes are 1-based, and package_archive normalizes modes and epoch.
-date: 2026-11-17
+summary: The codec returns str, interface type and capabilities are both required, Boolean starts are text, ModelStructure indexes are 1-based, and package_archive normalizes modes and epoch; the pinned provider is experimental-pyssp-standard v0.9.4.dev0.
+date: 2026-12-02
 status: current
 ---
 
 # pyssp_standard API facts
 
-These behaviours are relied on; a change in `pyssp_standard` shows up here
-first.
+## Purpose
 
-- `Fmi2ModelDescriptionXmlCodec.serialize(document)` returns a `str`, not
-  bytes. Write it with `encoding="utf-8"`; parse with `codec.parse(text)`.
-- `Fmi2ModelDescriptionDocument` needs both `interface_type` and `capabilities`.
-  The codec emits the `CoSimulation` element only when both are present, so
-  setting one is a silent omission.
-- Scalar `start` values are strings in FMI text form. A Boolean must be
-  `"true"`/`"false"`; Python's `str(True)` (`"True"`) is invalid. The caller
-  supplies the typed value as `Variable.start` and the formatted text as
-  `Variable.start_text`, so the generators never format a value.
-- `Fmi2ModelStructure` unknown `index` is the 1-based ScalarVariable position,
-  not the 0-based `valueReference`. `Variable` carries both for this reason.
-- `Fmi2ModelDescriptionValidator.validate(document, xml)` performs semantic and
-  XSD checks. Call it before writing; it is not part of `serialize`.
-- `pyssp_standard.common.archive.archive.package_archive(directory, output)`
-  sorts entries, stamps the FMI epoch (2000-01-01), sets metadata modes `0o644`
-  and `binaries/` modes `0o755`, and returns the archive path.
-- `FMU.stage(directory, *, model_description, binaries=None, sources=None,
-  resources=None, documentation=None, fmi_version=None, overwrite=False)`
-  validates the description (version gate, interface, `modelIdentifier` against
-  each binary stem), prepares the directory (non-empty without `overwrite`
-  raises `FileExistsError`), expands directory entries recursively, refuses
-  duplicate entry names, places every group, and sets the binary executable bit.
-- `FMU.package(path, *, model_description, binaries=None, sources=None,
-  resources=None, documentation=None, fmi_version=None, stage_dir=None)` stages
-  into a temporary directory or `stage_dir`, calls `package_archive` with its
-  defaults, and verifies `modelDescription.xml` at the root and every
-  `binaries/<platform>/<name>`.
-- `pyssp_standard.common.archive.fmu_layout.platform_component(platform)` is a
-  path-safety check only; it carries no platform allow-list. `pyfmi_interfaces`
-  keeps no wrapper either: its CLI pins the `linux64` token with argparse
-  `choices` and passes `fmi_version="2.0"` at the call site.
-- `Fmi2ModelDescriptionSemanticValidator.validate_binary(document, name)`
-  checks `fmiVersion == "2.0"`, the presence of an interface, and that the
-  `modelIdentifier` equals the binary stem.
+A maintainer adapting this package to a new pyssp_standard release uses this table to see which behaviours are relied on; without it, a silent codec or archive change reaches the generated artifacts.
 
-The pinned `experimental-pyssp-standard` v0.9.4.dev0 wheel carries `FMU.stage`
-and `FMU.package`; `pyfmi_interfaces` needs no editable sibling checkout and adds
-no wrapper around either.
+---
+
+The pinned provider is `experimental-pyssp-standard` v0.9.4.dev0 (`pyproject.toml:20`). These are the behaviours this package relies on:
+
+| API symbol | Relied-on behaviour | Source | Failure it prevents |
+|---|---|---|---|
+| `Fmi2ModelDescriptionXmlCodec.serialize` | returns `str`, not bytes; write it as UTF-8 | `pyssp_standard/standard/fmi2/codec/model_description_xml_codec.py:48` | a bytes object written as text |
+| `Fmi2ModelDescriptionXmlCodec` | emits the interface element only when `interface_type` and `capabilities` are both set | `pyssp_standard/standard/fmi2/codec/model_description_xml_codec.py:165` | a silently missing `CoSimulation` |
+| `Variable.start_text` | carries FMI text; a Boolean is `"true"`/`"false"`, never `str(True)` | `core/model.py:63` | an invalid Boolean start |
+| `Fmi2Unknown.index` | is the 1-based ScalarVariable position, not the 0-based `valueReference` | `tests/golden/package/Scale.xml:17`; `INFO-005` | a wrong `Outputs` index |
+| `Fmi2ModelDescriptionValidator.validate` | performs semantic and XSD checks, separate from `serialize` | `pyssp_standard/standard/fmi2/validation/model_description_validation.py:61` | invalid XML on disk |
+| `package_archive` | sorts entries, stamps the FMI epoch, and normalizes modes to `0o644`, with `0o755` under `binaries/` | `pyssp_standard/common/archive/archive.py:210` | a non-reproducible archive |
+| `Fmi2ModelDescriptionSemanticValidator.validate_binary` | checks `fmiVersion=="2.0"`, an interface, and `modelIdentifier` against the binary stem | `pyssp_standard/standard/fmi2/validation/model_description_validation.py:37` | a mismatched binary |
+| `platform_component` | is a path-safety check only and carries no platform allow-list | `pyssp_standard/common/archive/fmu_layout.py:6` | path traversal through a platform token |

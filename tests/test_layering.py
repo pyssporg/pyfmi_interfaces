@@ -64,13 +64,20 @@ EXPECTED_PUBLIC = frozenset(
         "ModelDescription",
         "ModelDescriptionXmlCodec",
         "Reduction",
+        "Representation",
         "Variable",
         "__version__",
+        "export",
+        "export_all",
         "fmi2_headers",
         "generate_c_headers",
         "generate_c_runtime",
         "generate_model_description",
         "generate_modelica",
+        "generate_python_model",
+        "generate_sysml",
+        "register",
+        "representations",
         "select_component",
     }
 )
@@ -345,6 +352,33 @@ def test_family_packages_are_collected_only_at_the_top():
     assert not offenders, (
         "only pyfmi_interfaces/__init__.py and pyfmi_interfaces/cli.py may collect "
         f"artifact families: {offenders}"
+    )
+
+
+def test_every_family_declares_representations():
+    """Every family contributes its output views through ``REPRESENTATIONS``."""
+    missing = []
+    for family in _family_names():
+        init = PACKAGE_ROOT / family / "__init__.py"
+        declared = False
+        for node in _tree(init).body:
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            else:
+                continue
+            if any(
+                isinstance(target, ast.Name) and target.id == "REPRESENTATIONS"
+                for target in targets
+            ):
+                declared = True
+                break
+        if not declared:
+            missing.append(init.relative_to(REPO_ROOT).as_posix())
+    assert not missing, (
+        "every artifact family must declare a module-level REPRESENTATIONS "
+        f"tuple in its __init__.py: {missing}"
     )
 
 

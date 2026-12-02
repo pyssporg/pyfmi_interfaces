@@ -2,38 +2,31 @@
 id: INFO-001
 type: info
 title: Intent
-summary: pyfmi_interfaces generates the FMI artifacts that set a model up on first use and refresh it on interface change, and refuses to become an FMI authoring tool.
-date: 2026-11-17
+summary: Exports one caller-built interface model as representations for FMI, C, C++, Modelica, SysML v2, and Python; it does not define model behaviour, build, or package.
+date: 2026-12-02
 status: current
 ---
 
 # Intent
 
-`pyfmi_interfaces` turns one caller-built interface `Reduction` into the FMI 2.0
-CoSimulation artifacts a workflow consumes: `modelDescription.xml`, C interface
-headers, a C++17 runtime, Modelica connectors with a partial-model seam, and a
-packaged `.fmu`. It generates files; it does not compile models, run
-simulations, or judge results.
+## Purpose
 
-The set serves two moments. At first use the implementer codes against the
-generated interfaces, so a new model starts from a specified interface, not a
-hand-copied variable list. On interface change, regeneration replaces artifacts
-whole; the implementer maintains only their own code and the input `Reduction`.
+A maintainer deciding whether a change belongs in this repository uses this node as the project's stated purpose; without it, packaging, parsing, or model physics lands in the wrong layer.
 
-The runtime implements the FMI 2.0 entry points from the variable set, so the
-implementer starts from plumbing. Model behaviour crosses one seam, created
-once and never rewritten: `<stem>_model.cpp` (C++), `<Name>.mo` (Modelica).
+---
 
-The `Reduction` construction is not owned here. A caller builds the `Reduction`
-once; this package owns the interface model and emitters and implements the FMI
-half of that contract, and nothing else.
+`pyfmi_interfaces` exists so an implementer can start from a specified interface
+instead of a hand-copied variable list, and can regenerate that interface whole
+when it changes. It takes one caller-built interface model and produces several
+representations of it for the tools an implementer uses: an FMI model
+description, C headers, a C++ runtime, a Modelica package, a SysML v2 view, and a
+Python module.
 
-**Scope.** Here: the interface model (`Component`, `PortGroup`,
-`Field`, `Variable`, `Experiment`, `ExportIdentity`, `Reduction`);
-modelDescription, C header, C++ runtime, and Modelica generation; deterministic
-bytes from an injected generation time; the `pyfmi package` command. Elsewhere:
-constructing the `Reduction`; FMI XML object model, codec, validator, archive
-writer, and `.fmu` packaging via `pyssp_standard.FMU` (`pyssp_standard`);
-compiling generated sources (the implementer's build).
+The implementer owns the model behaviour and the input interface model. The
+package owns the representations and replaces generated surfaces whole on
+regeneration; the implementer's model code is created once and stays theirs.
 
-**Boundaries.** Commitments `INFO-017`; refusals `INFO-018`.
+The package generates interfaces and artifacts. It does not construct the input
+interface model, parse an artifact back into one, compile the generated code, or
+package a binary. Those remain with the caller, the implementer's build, and the
+packaging step.

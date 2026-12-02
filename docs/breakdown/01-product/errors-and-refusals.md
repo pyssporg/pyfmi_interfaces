@@ -2,30 +2,26 @@
 id: CP-003
 type: capability
 title: Errors and refusals
-summary: A naive clock, an unexported component, and platform or identifier mismatches are refused with an actionable message.
-date: 2026-11-19
+summary: Generation fails with a named refusal for an unexported component, invalid SysML or Python input, bad registry entries, a naive clock, or invalid packaging input.
+date: 2026-12-02
 status: current
 ---
 
 # Errors and refusals
 
-Generation fails rather than guessing; each refusal names the offending model element or path.
+## Purpose
 
-Generation errors:
+A producer diagnosing a rejected input uses this node as the catalogue of refusals; without it, callers cannot tell a validation failure from an unexpected crash.
 
-- a requested `component` that is not exported.
+---
 
-Time errors:
+Generation refuses invalid input instead of guessing: a bad request fails with a named, actionable error identifying the offending element, so the caller corrects the input rather than debug a silent misgeneration. The caller-facing categories are below. SysML and Python refusal conditions are `INFO-021` and `INFO-022`'s, registry name checks are `INFO-023`'s, and packaging cases with CLI exit policy are `INFO-008` and `INFO-009`'s.
 
-- a naive `generation_time`; the value must carry a timezone so the artifact does not depend on the host's locality.
-
-Packaging errors, raised by `pyssp_standard.FMU` and surfaced by `pyfmi package`:
-
-- a platform token containing a path separator (the CLI admits only `linux64`);
-- a `modelDescription.xml` that is missing, not UTF-8, not valid FMI 2.0 XML, or not `fmiVersion="2.0"`;
-- no `CoSimulation`/`ModelExchange` element, or one without `modelIdentifier`;
-- a `modelIdentifier` that does not equal the binary stem;
-- a missing `--binary`, `--header`, `--resource`, or `--documentation` path;
-- duplicate file names inside one archive folder.
-
-The CLI reports handled errors as `pyfmi: <message>` on stderr with exit 1. Argument errors keep argparse's exit 2. Unexpected exceptions propagate.
+| Trigger | Refused | What the caller can act on |
+|---|---|---|
+| Unexported requested component | That generation | The error names the component so the caller exports it or corrects the request |
+| Invalid SysML-view input | SysML view generation | A named error identifies the offending input |
+| A value that cannot be represented as Python | Python model generation | A named error identifies the owner |
+| Unknown or unsafe representation name | Dispatch | A named error lists usable names so the caller chooses one |
+| A clock without a timezone | FMI document generation | A named error requires an aware time so the caller supplies one |
+| Invalid packaging input | Packaging | A refusal identifies the failing input or path |

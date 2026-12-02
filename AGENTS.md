@@ -29,23 +29,30 @@ to read, not references of last resort.
 
 ## Repository Focus
 
-`pyfmi_interfaces` generates FMI 2.0 CoSimulation artifacts from a caller-built
-interface `Reduction`: `modelDescription.xml`, C interface headers, a C++17
-runtime with a five-hook model seam, Modelica connectors with a partial-model
-implementer seam, and a packaged `.fmu`. The artifact is the library boundary;
-the `pyfmi` CLI, four generator functions, and `fmi2_headers` are the public
-surface.
+`pyfmi_interfaces` is a representation export framework: it takes a caller-built
+interface `Reduction` and exports six peer representations of it through one
+registry — `modelDescription.xml`, C interface headers, a C++17 runtime with a
+five-hook model seam, a Modelica package with a partial-model implementer seam,
+a SysML v2 interface view, and a generated Python model module. `.fmu` packaging
+stays separate. The `pyfmi` CLI, six generator functions, the registry API
+(`Representation`, `register`, `representations`, `export`, `export_all`), and
+`fmi2_headers` are the public surface.
 
-- The input is always a `Reduction` the caller constructs.
+- The input is always a `Reduction` the caller constructs; all six
+  representations read that same reduction and are never an input to an
+  exporter.
 - FMI XML is owned by `pyssp_standard.standard.fmi2`; this package maps the
   reduction onto it.
 - The `pyfmi_sysml2` import name is a deprecated compatibility shim: it only
   re-exports this package and retires after the stated window. New code imports
   `pyfmi_interfaces`.
-- The code is one `core/` package plus one subpackage per artifact family
-  (`c/`, `model_description/`, `modelica/`, `fmu/`), plus the bundled
+- The code is one `core/` package, including `core/representation.py`, plus one
+  subpackage per representation family (`c/`, `model_description/`, `modelica/`,
+  `sysml/`, `python/`), the `fmu/` packaging family, and the bundled
   `fmi2_headers/`. A family imports `core/` only and never another family; only
-  the facade and `cli.py` import families.
+  the facade and `cli.py` import families. Each family declares a
+  `REPRESENTATIONS` tuple that the facade registers; `fmu/` declares an empty
+  tuple. `sysml/` and `python/` register no CLI command.
 - Packaging is upstream: `pyfmi package` delegates to `pyssp_standard`'s `FMU`
   facade, and `fmu/` only binds the command line to it.
 - Current state, contracts, and design rationale live in `docs/breakdown/`; the
@@ -55,18 +62,25 @@ surface.
 
 - **The input is always a `Reduction` the caller constructs.** No module builds
   or imports a reduction for the caller; SSP emission is not this repository's
-  job.
+  job. All six representations read that same reduction and are output-only:
+  no parser for modelDescription, C, C++, Modelica, SysML, or Python, never an
+  input to an exporter.
+- **A new representation is one tuple entry; a new family adds one registration
+  line.** Add `(name, description, exporter)` to a family's `REPRESENTATIONS`
+  tuple; a new family also registers that tuple from the facade, which builds the
+  `Representation`. Do not add a parallel dispatch table or a private registry.
 - **Never hand-roll ElementTree for FMI XML.** Build, serialize, and validate
   through `pyssp_standard.standard.fmi2` (`Fmi2ModelDescriptionDocument`,
   `Fmi2ModelDescriptionXmlCodec`, `Fmi2ModelDescriptionValidator`).
-- **Every artifact is reproducible from an injected `generation_time`.** The
-  clock is a parameter, not an ambient read; a naive datetime is refused. The
-  same reduction and clock produce byte-identical files, including the
-  archive.
-- **The built artifact is the unit under test.** Assertions run against the
-  generated file or the packed `.fmu`, not against an intermediate string that
-  the writer might not use.
-- **One variable set.** Every generator reads the reduction and the spelling
+- **Every representation is reproducible from the same inputs.** The FMI
+  document's clock is a parameter, not an ambient read; a naive datetime is
+  refused. The same reduction and clock produce byte-identical files, archive
+  included; the SysML and Python representations carry no clock and are
+  byte-identical for the same reduction.
+- **The built representation is the unit under test.** Assertions run against
+  the generated file or the packed `.fmu`, not against an intermediate string
+  that the writer might not use.
+- **One variable set.** Every exporter reads the reduction and the spelling
   tables in `pyfmi_interfaces.core`; none re-derives variables, causalities, or
   value references, and none keeps a private type table.
 - **Never build generated code.** The package writes C++ sources; it does not
@@ -78,8 +92,8 @@ surface.
 
 - Keep changes direct and explicit. Minimize duplication, but do not hide the
   document assembly behind abstractions.
-- Prefer one subpackage per artifact family and one module per artifact; a
-  generator returns the paths it wrote.
+- Prefer one subpackage per representation family and one module per
+  representation; an exporter returns the paths it wrote.
 - Treat this as experimental software: interfaces need not be stable, and
   clarity outranks compatibility shims.
 - Avoid thin wrappers unless they buy something substantial. A wrapper that only

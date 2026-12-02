@@ -8,8 +8,8 @@ one.
 | --- | --- | --- | --- |
 | `static` | source and repository policy | a rule that holds without running the package: layering (family isolation, registration completeness), the input rule (no module imports a parser), dependency shape, the documented facade, and the deprecated import name | `test_layering.py`, `test_import_shim.py` |
 | `unit` | one object's behaviour | the bundled FMI 2.0 header set; the component-selection rule and the frozen export identity | `test_headers.py`, `test_interface_model.py` |
-| `component` | one generated artifact | the bytes of `modelDescription.xml` and the deterministic archive layout and metadata | `test_model_description.py`, `test_package.py` |
-| `contract` | two directions must agree | the one document emitter (parse → serialize stability, ordered annotation payloads, XSD validity) and a generator run from a hand-built `Reduction` producing the same bytes every time | `test_model_description_annotations.py`, `test_reduction_inputs.py` |
+| `component` | one generated representation | the bytes of `modelDescription.xml`, the deterministic archive layout and metadata, the deterministic SysML v2 representation, and the generated Python model module's round-trip | `test_model_description.py`, `test_package.py`, `test_python_model.py`, `test_sysml.py` |
+| `contract` | two directions must agree | the one document emitter (parse → serialize stability, ordered annotation payloads, XSD validity), a generator run from a hand-built `Reduction` producing the same bytes every time, and the representation registry with `export`/`export_all` dispatch | `test_model_description_annotations.py`, `test_reduction_inputs.py`, `test_representations.py` |
 | `system` | the CLI end to end | argument parsing, exit codes, and the files written by one `pyfmi package` invocation | `test_cli.py` |
 | `slow` | runtime qualifier | a check too expensive for the default run; combined with the level above and excluded with `-m "not slow"`; no current test carries it | — |
 
@@ -34,8 +34,8 @@ python -m pytest tests/ -m static        # policy only
 - Test inputs are constructed inline in each module. A `Reduction` is the only
   input a generator receives.
 
-An artifact test that only asserts "a file was written" is not evidence; the
-fault must be visible in a compiled header, a validated document, or a byte
+A representation test that only asserts "a file was written" is not evidence;
+the fault must be visible in a compiled header, a validated document, or a byte
 diff.
 
 ## Regenerating goldens

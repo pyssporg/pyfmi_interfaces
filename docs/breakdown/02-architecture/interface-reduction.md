@@ -2,43 +2,35 @@
 id: INFO-003
 type: info
 title: Interface reduction
-summary: This package owns the Reduction types; the caller constructs the Reduction once, decides which variables exist, and every generator reads that contract as the one variable set.
-date: 2026-11-17
+summary: core/ owns the interface model; a caller constructs one Reduction, and this leaf owns how its types compose the variable set, with identity and registry rules owned elsewhere.
+date: 2026-12-02
 status: current
 ---
 
 # Interface reduction
 
-`core/model.py` owns the interface model: `Component`, `PortGroup`,
-`Field`, `Variable`, `Experiment`, `ExportIdentity`, and `Reduction`. The caller
-constructs the `Reduction` with its components, `ExportIdentity`, package and
-optional `root` name, and `Experiment`. A generator given a `Reduction` needs
-no other input.
+## Purpose
 
-Each `Component` carries parameter fields, port groups, the flat `variables`
-tuple every generator iterates, and its authored `attributes`; each `PortGroup`
-carries its port definition's attributes. `Variable.start` is the typed value
-(neutral for an input) and `Variable.start_text` its FMI text, both supplied at
-construction, so the model needs no formatter.
+The producer constructing a `Reduction` uses this node to confirm the input every
+exporter accepts and how the variable set is composed; without it, a caller
+supplies a partial model or a second derivation.
 
-The Reduction encodes the rules the generators rely on: parameters first, then
-ports and fields in declaration order, one VR per scalar restarting at 0 per
-component; `out` maps to FMI output and everything else to input; every array
-has a fixed count, because FMI cannot express a variable multiplicity; a typed
-container (metadata, parameter set, experiment) is not a signal field. A port
-whose only member is a non-array `value` exports the port name alone (`y`); its
-`Variable.member` stays `y.value`, which is why the C value-reference enum is
-unchanged. C, C++, `*_DataType`, and Modelica tables live in `core/spelling.py`,
-so no two artifacts spell a primitive differently.
+---
 
-`ExportIdentity` owns the naming rule: a container root names a component
-`<system>.<component>`, a direct FMU uses the bare definition name, and both
-guids derive from that one rule. Its optional `guid` field carries a
-caller-supplied value through `resolve_guid()` and the C header macro, so a
-producer that authors its own modelDescription still gets one consistent guid.
+`core/` owns the interface model, and that model is the only input exporters accept: a
+caller constructs one `Reduction` and hands it to the registry; no module builds
+or imports one for the caller. The public types
+compose that input — `Component`, `PortGroup`, `Field`, and `Variable` describe
+structure, `ExportIdentity` and `Experiment` carry identity and an optional
+experiment, and `Reduction` is the assembled value.
 
-`select_component()` in `core/model.py` is the single component-selection rule
-every generator uses: it returns the exported component whose name matches and
-raises `ValueError` for an unknown name. The guid key namespace literal
-`pyssp_sysml2` is frozen for byte-identical GUIDs from earlier releases; it must
-not be renamed with the distribution.
+The variable set is fixed when the reduction is built. Parameters are typed
+values with a fixed start; fixed lists expand to one scalar per element; ports
+contribute one variable per field named `<port>.<field>`, except a scalar `value`
+member that takes the port name; `in`, `inout`, and undirected ports are inputs
+and `out` is an output; Integer, Boolean, and String are discrete and only Real
+is continuous; inputs carry a neutral start and outputs omit one; value
+references are unique within a component and restart at zero per component.
+
+The product requirement is `CP-002`; registry dispatch is `INFO-023`; identity
+and clock are `INFO-004`.

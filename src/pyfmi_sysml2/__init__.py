@@ -4,7 +4,8 @@
 re-exports the public surface of :mod:`pyfmi_interfaces` and registers every
 ``pyfmi_interfaces`` submodule under the matching ``pyfmi_sysml2`` name, so
 ``import pyfmi_sysml2.core`` (and ``.c``, ``.model_description``,
-``.modelica``, ``.fmu``, ``.cli``) keeps working unchanged.
+``.modelica``, ``.python``, ``.sysml``, ``.fmu``, ``.cli``) keeps working
+unchanged.
 
 New code should import ``pyfmi_interfaces`` directly. This shim will be removed
 in a future release.

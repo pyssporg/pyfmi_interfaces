@@ -2,51 +2,25 @@
 id: INFO-020
 type: info
 title: Tool annotations
-summary: The ordered, tool-independent VendorAnnotations layer in the one modelDescription emitter, with verbatim payloads, one code path, and schema validation.
-date: 2026-11-23
+summary: The ordered, tool-independent VendorAnnotations layer in the one modelDescription emitter keeps verbatim payloads and round-trips its own output, without becoming an input path or a Reduction importer.
+date: 2026-12-02
 status: current
 ---
 
 # Tool annotations
 
-FMI 2.0's one extension point is `VendorAnnotations`, an ordered list of `Tool`
-entries with a `name` (the tool id, data not an enum) and an opaque payload.
-`core/annotations.py` defines the tool-independent value `Annotation(name,
-payload)`; `model_description/document.py` is the one emitter and defines the
-document view `ModelDescription(document, annotations)` and
-`ModelDescriptionXmlCodec`.
+## Purpose
 
-**Payload type.** The payload is a verbatim XML fragment string, not an element
-tree: `Annotation` validates it as well-formed (wrapping it in one synthetic
-element) and the emitter emits it unchanged. This keeps a tool's own markup —
-attribute order, line breaks, indentation, self-closing spelling — byte-stable;
-no normalization is applied. An empty payload is allowed.
+A tool integrator uses this contract to know how annotations survive emission and round-trip; without it, the payload is re-spelled or mistaken for an input path.
 
-**Emission.** Annotations follow insertion order and each `name` is preserved
-exactly; duplicate names are refused. There is one code path: the FMI document
-is rendered by `Fmi2ModelDescriptionXmlCodec`, and when annotations exist the
-`VendorAnnotations` block is inserted immediately before `ModelVariables`, the
-schema position. With no annotations the bytes are exactly the library codec's
-output. No layout switch exists, so there is no second spelling of the same
-document.
+---
 
-The emitter reads no clock and no dict-order-dependent source; the document
-model carries `ModelStructure/Outputs` and `InitialUnknowns` as ordered
-`Fmi2Unknown` lists, rendered in stored order.
+FMI 2.0's extension is `VendorAnnotations`, an ordered list of `Tool` entries with a `name` and an opaque payload (`core/annotations.py:1`). `core/annotations.py` defines the tool-independent `Annotation(name, payload)`; `model_description/document.py` defines the view `ModelDescription(document, annotations)` and `ModelDescriptionXmlCodec` (`core/annotations.py:43`, `model_description/document.py:202`).
 
-**Reading.** `ModelDescriptionXmlCodec.parse()` keeps the annotations, in order,
-with their payload bytes. The raw fragment is recovered by byte offset from the
-input (ElementTree re-spells a start tag on serialization), so parse →
-serialize → parse is stable. An explicit `false` capability and a Real `start`
-spelling are also restored, because the library parser drops the former and
-normalizes the latter to a float.
+The payload is a verbatim XML fragment. `Annotation` validates well-formedness by wrapping the fragment in one synthetic element, and the emitter emits it unchanged, so a tool's markup and whitespace stay byte-stable; an empty payload is allowed (`core/annotations.py:25`).
 
-**Schema.** Both a plain emitted document and an annotated one are validated
-against `pyssp_standard`'s shipped `schema/FMI2/fmi2ModelDescription.xsd` in the
-contract tests, so the `VendorAnnotations` insertion stays schema-valid.
+Annotations follow insertion order and each `name` is preserved; duplicate names are refused (`model_description/document.py:213`). When annotations exist the `VendorAnnotations` block is inserted before `ModelVariables`; with none the bytes are exactly the library codec's output (`model_description/document.py:399`).
 
-**Public surface.** `Annotation` and `AnnotationError` are exported from
-`pyfmi_interfaces.core` and the facade; `ModelDescription` and
-`ModelDescriptionXmlCodec` from `pyfmi_interfaces.model_description` and the
-facade. The reduction-driven `generate_model_description()` keeps its signature
-and bytes.
+`ModelDescriptionXmlCodec.parse()` is a codec round-trip for this package's emitted document, keeping annotations in order and payload bytes intact; the raw fragment is recovered by byte offset, and explicit `false` capabilities and Real `start` spellings are restored (`model_description/document.py:428`). It is not an exporter input and not a `Reduction` importer; representations remain output-only (`INFO-018`, `INFO-023`).
+
+Plain and annotated documents validate against the shipped FMI 2 XSD (`tests/test_model_description_annotations.py:210`).

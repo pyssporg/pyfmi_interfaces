@@ -12,8 +12,17 @@ from pyfmi_interfaces.model_description.document import (
     generate_model_description,
 )
 
+REPRESENTATIONS = (
+    (
+        "model-description",
+        "FMI 2.0 modelDescription.xml, one per exported component",
+        generate_model_description,
+    ),
+)
+
 __all__ = [
     "ModelDescription",
     "ModelDescriptionXmlCodec",
+    "REPRESENTATIONS",
     "generate_model_description",
 ]

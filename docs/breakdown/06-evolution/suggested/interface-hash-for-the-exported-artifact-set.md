@@ -2,38 +2,24 @@
 id: IMP-001
 type: imp
 title: Interface hash for the exported artifact set
-summary: Emit a deterministic hash of the reduced variable set so a consumer can tell an interface changed while the guid stays frozen
-date: 2026-11-17
+summary: Proposal: emit a deterministic hash of the reduced variable set so a consumer can tell an interface changed while the guid stays frozen
+date: 2026-12-02
 status: suggested
 ---
 
 # Interface hash for the exported artifact set
 
-- **Question:** does the artifact carry anything that changes when the variable
-  set changes and stays put when it does not?
-- **Evidence:** no. The guid is `uuid5` over a frozen
-  `pyssp_sysml2/<root>/<component>` key (`pyssp_sysml2/<component>` for a
-  direct FMU), so adding, removing, retyping, or reordering a variable leaves
-  it byte-identical while every later value reference moves. The name-derived C
-  enum alias absorbs that shift inside the one tree we rewrite, but a consumer
-  that cached value references against the guid — a Simulink FMI import block, a
-  saved result file, a live `fmpy` session — sees "same FMU" and misbinds
-  silently.
-- **Change:** emit one deterministic `interface hash` over the reduced variable
-  set — per component, the ordered (name, type, causality, variability, value
-  reference, count) tuples plus a generator schema version — as a separate,
-  consumable artifact next to the current outputs. The guid, `modelName`, and
-  value-reference assignment stay exactly as they are. Whether it lands as
-  vendor annotation content in `modelDescription.xml` or as a sibling file
-  depends on `INFO-014`: annotation content is not modelled upstream yet, so the
-  sibling file is the assumed shape and the annotation is the follow-up.
-- **Risk:** spans `core/`, `model_description/`, and `fmu/`, so the one-variable-set
-  contract and the cross-artifact gate both feel it, and the archive layout gains
-  a file. It documents change detection, not compatibility: written as an ABI
-  promise, consumers would read it as a guarantee the library does not make.
-  Reproducibility holds only if the hash input is canonically ordered, not
-  ordered by traversal accident.
-- **Acceptance:** two reductions differing by one variable inserted mid-component
-  produce different hashes while the guid stays byte-identical; the same
-  reduction and `generation_time` produce byte-identical hash content; the
-  hash is read from the built artifact, not from an intermediate string.
+## Purpose
+
+The maintainer weighing change detection uses this proposal to scope an interface hash beside the frozen guid; without it, a consumer caching references misbinds after a variable change.
+
+---
+
+The guid is frozen for cross-release reproducibility (`INFO-004`; concrete value `INFO-005`), so changing a variable leaves it byte-identical while value references move. A consumer caching value references via the guid — a Simulink import block or a saved result — sees the same FMU and misbinds silently.
+
+The proposal emits a deterministic interface hash over the reduced variable set: per component, ordered (name, type, causality, variability, value reference, count) tuples plus a schema version, as a consumable artifact beside the current outputs. The guid, `modelName`, and value-reference assignment stay unchanged. The sibling file follows `INFO-014`; vendor annotation is the follow-up. It spans `core/`, `model_description/`, and `fmu/` and documents change detection, not compatibility.
+
+- Question: does the artifact carry a change signal beside the frozen guid? Evidence: no such signal exists.
+- Acceptance: a one-variable mid-component change produces a different hash with an unchanged guid; one reduction and `generation_time` produce byte-identical content; the hash is read from the built artifact.
+- Depends on: a hash carrier (`INFO-014`).
+- Status: suggested; no plan or record yet.

@@ -2,39 +2,21 @@
 id: INFO-009
 type: info
 title: CLI
-summary: The pyfmi entry point registers the package family and has one subcommand; it prints one written path per line, exits 1 on handled input errors, and 2 on argument errors.
-date: 2026-11-17
+summary: The pyfmi entry point has one package subcommand, prints one written path per line, exits 1 on handled input errors, and leaves argument errors at argparse's exit 2.
+date: 2026-12-02
 status: current
 ---
 
 # CLI
 
-`pyproject.toml` maps `pyfmi = "pyfmi_interfaces.cli:main"`. `cli.py` is a thin
-dispatcher: it imports each family's `COMMANDS` tuple, concatenates them in
-`--help` order, and hands the result to `core.cli.run()`. It parses no
-arguments of its own.
+## Purpose
 
-`core/cli.py` owns the shape every family registers against:
-`Command(name, help, description, configure, handler)`, `print_paths`,
-`build_parser()`, and `run()` with the exit-code policy. A family's
-`__init__.py` declares its options in `configure` and its work in a `handler`
-that calls one generator.
+A developer driving generation from a shell uses this contract to know which command exists, what it requires, and what a non-zero exit means; without it, packaging failures and usage errors are indistinguishable.
 
-The one subcommand:
+---
 
-- `pyfmi package -o OUT --model-description PATH --binary PATH
-  [--platform linux64] [--header PATH] [--resource PATH] [--documentation PATH]`
+`pyproject.toml` maps `pyfmi = "pyfmi_interfaces.cli:main"`; `cli.py` collects the family `COMMANDS` tuples, today only `fmu`'s, concatenates them in `--help` order, and hands them to `core.cli.run()` without parsing arguments itself (`cli.py:22`). `core/cli.py` owns the `Command(name, help, description, configure, handler)` shape, `build_parser()`, and `print_paths()`, which writes one written path per line (`core/cli.py:27`).
 
-Behaviour:
+The one subcommand is `pyfmi package -o OUT --model-description PATH --binary PATH [--platform linux64] [--header PATH] [--resource PATH] [--documentation PATH]` (`fmu/__init__.py:20`). It requires the output path, a modelDescription, and a shared library whose stem equals the modelIdentifier; `--platform` admits only `linux64` (default `linux64`), and the three include options are repeatable (`fmu/__init__.py:40`). The handler calls `FMU.package` with the parsed arguments; the CLI adds no behaviour the API lacks (`fmu/__init__.py:70`).
 
-- `package` requires an output path, a `modelDescription.xml`, and the built
-  shared library; its stem must be the modelIdentifier.
-- `package --platform` accepts only `linux64` (default `linux64`).
-- `--header`, `--resource`, and `--documentation` are repeatable.
-- The written path is printed on stdout, one per line.
-- `ValueError`, `KeyError`, and `FileNotFoundError` print `pyfmi: <message>` on
-  stderr and return 1; argparse keeps exit 2; anything unexpected propagates.
-
-The CLI adds no behaviour the API lacks: the handler calls the generator with
-the parsed arguments. The four generators are Python functions; `pyfmi` only
-packages.
+`run()` parses first, so argument errors keep argparse's exit 2; it then catches `ValueError`, `KeyError`, and `FileNotFoundError`, prints `pyfmi: <message>` on stderr, and returns 1; anything unexpected propagates (`core/cli.py:74`). Representations remain Python functions discovered through `representations()`, `export()`, and `export_all()`, not commands (`INFO-023`).

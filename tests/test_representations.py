@@ -1,0 +1,231 @@
+"""Contract: one registry dispatches every representation of a reduction.
+
+The registry is the public seam over the six built-in representations and any
+extension a caller registers. These tests pin the fixed order, the
+``export``/``export_all`` dispatch rules, option forwarding, extension
+registration, and the validation that prevents partial output.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import pyfmi_interfaces.core.representation as representation_module
+from pyfmi_interfaces import (
+    Representation,
+    export,
+    export_all,
+    register,
+    representations,
+)
+from pyfmi_interfaces.core.model import (
+    Component,
+    Experiment,
+    ExportIdentity,
+    Field,
+    PortGroup,
+    Reduction,
+    Variable,
+)
+
+pytestmark = pytest.mark.contract
+
+BUILTIN_NAMES = [
+    "model-description",
+    "c",
+    "runtime",
+    "modelica",
+    "sysml",
+    "python",
+]
+
+
+def _reduction() -> Reduction:
+    component = Component(
+        name="Scale",
+        doc=None,
+        parameters=(Field("gain", "Real"),),
+        ports=(
+            PortGroup(
+                name="u",
+                definition="Signal",
+                direction="in",
+                causality="input",
+                fields=(Field("value", "Real"),),
+                doc=None,
+            ),
+            PortGroup(
+                name="y",
+                definition="Signal",
+                direction="out",
+                causality="output",
+                fields=(Field("value", "Real"),),
+                doc=None,
+            ),
+        ),
+        variables=(
+            Variable(
+                name="gain",
+                type_name="Real",
+                causality="parameter",
+                variability="fixed",
+                value_reference=0,
+                index=1,
+                description=None,
+                member="gain",
+                start=2.0,
+                start_text="2.0",
+            ),
+            Variable(
+                name="u",
+                type_name="Real",
+                causality="input",
+                variability=None,
+                value_reference=1,
+                index=2,
+                description=None,
+                member="u.value",
+                start=0.0,
+                start_text="0",
+            ),
+            Variable(
+                name="y",
+                type_name="Real",
+                causality="output",
+                variability=None,
+                value_reference=2,
+                index=3,
+                description=None,
+                member="y.value",
+            ),
+        ),
+    )
+    return Reduction(
+        components=(component,),
+        identity=ExportIdentity("Root", False),
+        package="Demo",
+        experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
+        root="Root",
+    )
+
+
+def test_representations_are_registered_in_fixed_order():
+    assert [item.name for item in representations()] == BUILTIN_NAMES
+
+
+def test_every_representation_has_a_non_empty_unique_name_and_description():
+    registered = representations()
+    assert all(item.name for item in registered)
+    assert all(item.description for item in registered)
+    names = [item.name for item in registered]
+    assert len(names) == len(set(names))
+
+
+def test_export_writes_the_named_representation(tmp_path: Path):
+    written = export(_reduction(), tmp_path, representation="sysml")
+
+    assert written == [tmp_path / "Demo.sysml"]
+    assert written[0].is_file()
+
+
+def test_export_forwards_options_to_the_exporter(tmp_path: Path):
+    written = export(
+        _reduction(),
+        tmp_path,
+        representation="model-description",
+        include_default_experiment=False,
+    )
+
+    xml = written[0].read_text(encoding="utf-8")
+    assert "<DefaultExperiment" not in xml
+
+
+def test_export_all_writes_every_builtin_into_its_own_directory(tmp_path: Path):
+    written = export_all(_reduction(), tmp_path)
+
+    assert list(written) == BUILTIN_NAMES
+    expected = {
+        "model-description": "model-description/Scale/modelDescription.xml",
+        "c": "c/Demo_InterfaceCommon.h",
+        "runtime": "runtime/Demo_Scale_fmi.cpp",
+        "modelica": "modelica/GeneratedInterfaces/package.mo",
+        "sysml": "sysml/Demo.sysml",
+        "python": "python/Demo.py",
+    }
+    for name, relative in expected.items():
+        paths = [path.relative_to(tmp_path).as_posix() for path in written[name]]
+        assert relative in paths
+    assert all(path.is_file() for paths in written.values() for path in paths)
+
+
+def test_export_all_accepts_a_bare_name(tmp_path: Path):
+    written = export_all(_reduction(), tmp_path, names="sysml")
+
+    assert list(written) == ["sysml"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["sysml"]
+    assert written["sysml"] == [tmp_path / "sysml" / "Demo.sysml"]
+
+
+def test_export_all_validates_every_name_before_writing(tmp_path: Path):
+    with pytest.raises(ValueError):
+        export_all(_reduction(), tmp_path, names=["sysml", "nope"])
+
+    assert not (tmp_path / "sysml").exists()
+
+
+def test_export_rejects_an_unknown_representation(tmp_path: Path):
+    with pytest.raises(ValueError) as excinfo:
+        export(_reduction(), tmp_path, representation="nope")
+
+    message = str(excinfo.value)
+    assert "nope" in message
+    assert "sysml" in message
+
+
+def test_a_custom_representation_can_be_registered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls = []
+
+    def exporter(reduction: Reduction, output_dir: Path) -> list[Path]:
+        calls.append((reduction, output_dir))
+        return []
+
+    custom = Representation("custom", "custom test", exporter)
+    monkeypatch.setattr(representation_module, "_REGISTRY", {"custom": custom})
+
+    assert representations() == (custom,)
+    written = export(_reduction(), tmp_path, representation="custom")
+
+    assert written == []
+    assert len(calls) == 1
+    assert calls[0][1] == tmp_path
+
+
+def test_register_rejects_a_duplicate_name():
+    duplicate = Representation(
+        "sysml", "duplicate", lambda reduction, output_dir: []
+    )
+
+    with pytest.raises(ValueError, match="sysml"):
+        register(duplicate)
+
+
+def test_register_rejects_an_empty_name():
+    with pytest.raises(ValueError):
+        register(Representation("", "description", lambda reduction, output: []))
+
+
+def test_register_rejects_an_empty_description():
+    with pytest.raises(ValueError):
+        register(
+            Representation("empty-description", "", lambda reduction, output: [])
+        )
+
+
+@pytest.mark.parametrize("name", ["../escape", "a/b", ".", ".."])
+def test_register_rejects_an_unsafe_name(name: str):
+    with pytest.raises(ValueError, match="safe directory token"):
+        register(Representation(name, "description", lambda reduction, output: []))

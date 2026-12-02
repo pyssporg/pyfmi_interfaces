@@ -1,12 +1,13 @@
-"""Build a ``Reduction`` by hand and write all four artifact families.
+"""Build a ``Reduction`` by hand and export all six representations.
 
 Run from the workspace root:
 
     python repos/pyfmi_interfaces/examples/build_reduction_artifacts.py
 
-The artifacts land under ``build/examples/reduction-artifacts/`` unless
-``--out`` is given. The script writes modelDescription.xml, C headers, C++17
-runtime sources, and Modelica text; it does not compile or package anything.
+The representations land under ``build/examples/reduction-artifacts/`` unless
+``--out`` is given, one directory per registry name: model-description, c,
+runtime, modelica, sysml, and python. The script uses ``export_all``; it does not
+compile or package anything.
 """
 
 from __future__ import annotations
@@ -21,10 +22,7 @@ from pyfmi_interfaces import (
     ExportIdentity,
     Reduction,
     Variable,
-    generate_c_headers,
-    generate_c_runtime,
-    generate_model_description,
-    generate_modelica,
+    export_all,
 )
 from pyfmi_interfaces.core import Field, PortGroup
 
@@ -112,16 +110,15 @@ def main() -> None:
     args = parser.parse_args()
 
     reduction = scale_reduction()
-    written: list[Path] = []
-    written += generate_model_description(
-        reduction, args.out / "model-description", generation_time=GENERATION_TIME
+    written = export_all(
+        reduction,
+        args.out,
+        options={"model-description": {"generation_time": GENERATION_TIME}},
     )
-    written += generate_c_headers(reduction, args.out / "c")
-    written += generate_c_runtime(reduction, args.out / "runtime")
-    written += generate_modelica(reduction, args.out / "modelica")
 
-    for path in written:
-        print(path)
+    for paths in written.values():
+        for path in paths:
+            print(path)
 
 
 if __name__ == "__main__":

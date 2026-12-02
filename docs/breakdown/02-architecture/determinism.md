@@ -2,37 +2,31 @@
 id: INFO-004
 type: info
 title: Determinism model
-summary: A uuid5 guid from a frozen namespace string, a fixed default epoch, and an epoch-stamped sorted archive make every artifact reproducible.
-date: 2026-11-17
+summary: Reproducibility is designed: the guid, the generation clock, and archive metadata are pinned so the same reduction and clock produce identical bytes, and any unpinned input breaks it.
+date: 2026-12-02
 status: current
 ---
 
 # Determinism model
 
-Three inputs could otherwise vary between runs; each is pinned.
+## Purpose
 
-`component_guid()` is `uuid5(NAMESPACE_URL,
-"pyssp_sysml2/<root>/<component>")`, formatted in braces, for a component
-exported by a container root. A direct FMU model has no container level, so its
-guid is `uuid5(NAMESPACE_URL, "pyssp_sysml2/<definition>")` and its `modelName`
-is the bare definition name; `ExportIdentity` derives both. The `pyssp_sysml2/`
-prefix is frozen for byte-identical GUIDs from earlier releases: changing the
-prefix or the component spelling breaks stored guids. `ExportIdentity.guid` is
-an optional caller-supplied override: `resolve_guid()` and the generated
-component header use it verbatim (bare or braced), so a producer that writes its
-own modelDescription keeps one guid across the document and the C macro; `None`
-keeps the uuid5 rule.
+The producer regenerating a model uses this node to confirm which inputs are
+pinned; without it, an ambient clock or namespace rename silently changes
+stored bytes and guids.
 
-`generation_time` is injected on the Python API; `None` means the fixed default
-epoch `2000-01-01T00:00:00Z`, never a wall-clock read, so an un-injected build
-is byte-reproducible. A naive datetime is refused, and `utc_now()` is the
-opt-in wall clock. The document is stamped `YYYY-MM-DDTHH:MM:SSZ`; equal
-injected times are byte-identical.
+---
 
-`pyfmi package` calls `pyssp_standard`'s `FMU.package`, which stages the tree
-and calls `package_archive`: entries are sorted, every entry is stamped with the
-FMI epoch (2000-01-01), and modes are normalized to `0o644`, with `0o755` under
-`binaries/`. A fresh-stage repack is byte-identical; filesystem mtimes do not
-leak into the bytes. Ordering is fixed outside the archive too: components are
-exported sorted by name, ports and fields follow declaration order, and Modelica
-package files are returned sorted.
+Reproducibility is a designed property, not an accident of the environment.
+Every input that would otherwise vary is pinned before an exporter runs: the
+identity guid is derived rather than ambient, the generation clock is an explicit
+parameter with a fixed default rather than a wall-clock read, and archive
+metadata is normalized so filesystem mtimes and modes never leak into the bytes.
+Given the same reduction and the same clock, the output is byte-identical,
+archive included.
+
+Failure: any unpinned input — an ambient clock, an identifier read from the
+environment, or unstamped archive metadata — makes the output non-reproducible.
+
+The guid and clock derivation is owned by `INFO-005`, archive normalization by
+`INFO-010`, and the proof that these hold by `TEST-002`.

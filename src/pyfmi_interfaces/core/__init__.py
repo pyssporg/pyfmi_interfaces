@@ -1,8 +1,8 @@
-"""The shared Reduction surface every artifact family builds on.
+"""The shared Reduction surface every representation family builds on.
 
 Families import the variable model, the primitive spelling tables, the export
-identity, and the bundled headers here; core imports no family, so the
-dependency arrow points one way.
+identity, the representation seam, and the bundled headers here; core imports
+no family, so the dependency arrow points one way.
 """
 
 from __future__ import annotations
@@ -27,6 +27,13 @@ from pyfmi_interfaces.core.model import (
     Reduction,
     Variable,
     select_component,
+)
+from pyfmi_interfaces.core.representation import (
+    Representation,
+    export,
+    export_all,
+    register,
+    representations,
 )
 from pyfmi_interfaces.core.resources import fmi2_headers
 from pyfmi_interfaces.core.spelling import (
@@ -59,13 +66,18 @@ __all__ = [
     "GUID_NAMESPACE",
     "PortGroup",
     "Reduction",
+    "Representation",
     "Variable",
     "c_type",
     "component_guid",
+    "export",
+    "export_all",
     "fmi2_headers",
     "format_generation_time",
     "guid",
     "modelica_type",
+    "register",
+    "representations",
     "resolve_guid",
     "sanitize_identifier",
     "select_component",

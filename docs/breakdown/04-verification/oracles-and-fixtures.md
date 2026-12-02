@@ -1,36 +1,24 @@
 ---
 id: TEST-003
 type: test
-title: Oracles, fixtures, and goldens
-summary: gcc and g++ syntax-check the headers, g++ compiles, links, and executes the runtime harness, fmpy validates and loads the packaged FMU, omc checkModel proves the Modelica package and buildModel the model seam, and hand-built reductions are the shared inputs with byte-compared goldens.
-date: 2026-11-19
+title: Fixtures and goldens
+summary: Reductions are built inline, committed goldens live only under tests/golden/package/ and compare byte-for-byte, and UPDATE_GOLDENS rewrites locally but is refused whenever CI is set.
+date: 2026-12-02
 status: current
 ---
 
-# Oracles, fixtures, and goldens
+# Fixtures and goldens
 
-Oracles are external, independent of the writers, and skip with a stated reason:
+## Purpose
 
-- `gcc` — `-std=c11 -fsyntax-only` on the common header; `g++` —
-  `-std=c++17 -fsyntax-only` on the instance helper;
-- `g++` — compiles and links the generated runtime with its model file and
-  the test harness, then executes it: GUID rejection, VR round-trips, type and
-  writability refusals, step status, last successful time;
-- `fmpy` — validates every modelDescription with its own FMI 2.0 checks, then
-  loads a packaged `.fmu`, sets inputs, steps it, and reads outputs;
-- `omc` — `checkModel` on both subpackages and each `partial model`, then
-  `buildModel` twice: a model extending the partial builds, the untouched
-  scaffold fails `Too few equations`. Marked slow.
+The maintainer adding a representation uses this node to know how test inputs and goldens are produced and updated; without it, a test could pass against a stale golden or a hidden fixture file.
 
-`checkModel` accepts a model with no equations, so the seam is proven with
-`buildModel`.
+---
 
-Tests construct their `Reduction` inputs by hand: a component with scalar
-parameters and ports, String/Boolean and list expansion, `inout` and arrays, a
-second shared-port shape, a direct FMU model, and multi-component selections.
+Test inputs are constructed inline in each module: a `Reduction` is the only input an emitter receives, so no fixture file stands between the test and the code. Goldens exist only under `tests/golden/package/` — `Scale.xml`, `layout/case.md`, and `layout/listing.txt`.
 
-Each `case.md` records conversion, fault, level, input, expected, oracle, comparison, normalization, volatile fields, and update policy. Goldens live under
-`tests/golden/<artifact>/<subject>/`.
+`tests/golden_utils.py` compares text and bytes exactly, and its only escape hatch is `UPDATE_GOLDENS=1`. That rewrite is refused whenever `CI` is set (`tests/conftest.py:31`), so CI can only compare: a golden updated there would agree with whatever the code did.
 
-Policy: no example-specific project name (`Aircraft`, `FuelSystem`,
-`FlightGearBridge`) may appear in `src/` or a golden. Names are configuration.
+Each `case.md` records the conversion, the fault it guards, the level, the input, the expected bytes, the oracle, the comparison, allowed normalization, volatile fields, and the update policy, and names every golden by path (`tests/golden/package/layout/case.md`). Its oracle is `zipfile` reading back what the packager wrote, not an external tool.
+
+No external compiler or simulator oracle runs in this suite today. A future `gcc`, `g++`, `fmpy`, or `omc` check must skip with a stated reason when its tool is absent, never pass silently.

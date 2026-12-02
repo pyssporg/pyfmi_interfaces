@@ -2,27 +2,21 @@
 id: CP-004
 type: capability
 title: Set a model up for first use and keep it in step when its interface changes
-summary: An implementer generates interfaces to start coding, then re-generates after a port or parameter change; success is artifacts and code agreeing without hand reconciliation.
-date: 2026-11-17
+summary: An implementer generates interfaces to start coding, then regenerates after an interface change; success is artifacts and code agreeing without hand reconciliation.
+date: 2026-12-02
 status: current
 ---
 
 # Set a model up for first use and keep it in step when its interface changes
 
-The implementer asks: give me the interfaces my model must satisfy, and give
-them to me again when the interface moves.
+## Purpose
 
-- **Actor:** the engineer writing and maintaining the implementation behind a
-  specified interface.
-- **Goal:** start from generated interfaces instead of a hand-copied variable
-  list, and absorb an interface change without reconciling artifacts by hand.
-- **Observable outcome:** after each change the generated artifacts and the
-  implementation agree on variables, value references, and connector
-  signatures, and the implementation compiles against them.
-- **Where it fits:** the first generation is the starting contract (`CP-001`,
-  `CP-002`); later consistency comes from regeneration and determinism
-  (`INFO-004`), never from editing generated files.
-- **Where it strains:** regeneration replaces generated files wholesale and
-  merges no edits, so the implementer's code lives in the model seam —
-  `<stem>_model.cpp` for C++ or the `<Name>` model for Modelica — each created
-  once and never rewritten.
+An implementer planning their first build uses this use case to know what a generated interface guarantees; without it, they cannot tell whether regeneration or hand reconciliation keeps code in step.
+
+---
+
+The implementer asks: give me the interfaces my model must satisfy, and give them to me again when the interface moves. They are the engineer writing and maintaining the implementation behind a specified interface, and they want to start from generated interfaces rather than a hand-copied variable list and to absorb an interface change without reconciling artifacts by hand.
+
+Done means that after every change the generated artifacts and the implementation agree on variables, value references, and connector signatures, and the implementation compiles against them. The first generation is the starting contract (`CP-001`, `CP-002`); later consistency comes from regeneration and determinism (`INFO-004`), never from editing generated files.
+
+It fails when a change forces the implementer to hand-merge a generated file or re-copy the variable list, because regeneration replaces generated files wholesale and merges no edits. The implementer's code then belongs only to the model seam, which is created once and never rewritten (`CP-005`).

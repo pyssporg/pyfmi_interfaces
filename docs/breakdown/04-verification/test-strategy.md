@@ -2,39 +2,27 @@
 id: TEST-001
 type: test
 title: Test strategy
-summary: Six pytest markers, five levels plus a slow qualifier; each owns a distinct fault class, the component level covers modelDescription, headers, the C++17 runtime, the Modelica package, and the packed .fmu, and goldens are the default gate.
-date: 2026-11-17
+summary: Five pytest levels plus an unused slow qualifier split faults the others cannot see, all run under the default not-slow gate, and no current test carries slow.
+date: 2026-12-02
 status: current
 ---
 
 # Test strategy
 
-The suite is organized by the question a test answers, not by module. The six
-markers are declared in `pyproject.toml`:
+## Purpose
 
-- **static** — a rule that holds without running the package: layering, family
-  isolation, CLI registration matching the family directories, dependency
-  shape, fixture records, provenance, and the input rule (no module imports a
-  parser) (`test_layering.py`).
-- **unit** — one object's behaviour, no artifact written. The reduction is
-  asserted through `pyfmi_interfaces.core` inside the artifact tests.
-- **component** — a generated artifact is the unit under test: the bytes of
-  `modelDescription.xml`, a C header, a C++17 runtime source, a Modelica
-  package, or a packed `.fmu`; the runtime also compiles, links, and executes
-  its harness.
-- **contract** — two directions must agree: the value-reference enum between
-  XML and header, one component identity across XML, header, and archive, and a
-  generator run from a `Reduction` producing the same bytes on every run
-  (`test_cross_artifact.py`, `test_reduction_inputs.py`).
-- **system** — the CLI end to end: parsing, exit codes, files written by one
-  `pyfmi` invocation; the packaged FMU is also built and loaded by fmpy
-  (`test_cli.py`, `test_fmpy_load.py`).
-- **slow** — not a level but an orthogonal qualifier that keeps the `omc`
-  check out of the default subset.
+The maintainer planning a change uses this node to see which level catches which fault and where each level lives; without it, a failing suite reads as one undifferentiated gate.
 
-Default gate: `python -m pytest -m "not slow"`. CI runs exactly that on 3.11 and
-3.12, plus `ruff check src tests`, and fails if the checkout is dirty afterwards.
+---
 
-Goldens are compared byte-for-byte. `UPDATE_GOLDENS=1` rewrites them locally,
-but never when `CI` is set: a golden is a reviewed artifact, not test output.
-`tests/README.md` maps each marker to its files and the fault it can see.
+The suite is organized by the fault a test can expose, not by module. Five levels run under `python -m pytest -m "not slow"`, each owning a fault the levels below cannot see (`tests/README.md`).
+
+| Level | Fault it owns | Files |
+| --- | --- | --- |
+| `static` | policy that holds without executing: layering, the input rule, dependency shape, facade, deprecated import name | `test_layering.py`, `test_import_shim.py` |
+| `unit` | one object's behaviour: the bundled FMI 2.0 headers, component selection, frozen export identity | `test_headers.py`, `test_interface_model.py` |
+| `component` | one generated representation: modelDescription bytes, archive layout, the SysML view, the Python model round-trip | `test_model_description.py`, `test_package.py`, `test_python_model.py`, `test_sysml.py` |
+| `contract` | two directions must agree; detail is `TEST-002` | `test_model_description_annotations.py`, `test_reduction_inputs.py`, `test_representations.py` |
+| `system` | the CLI end to end: parsing, exit codes, files one `pyfmi package` writes | `test_cli.py` |
+
+The sixth marker, `slow`, cannot stand alone; no current test carries it, so the default gate and a full run select the same tests. Markers and the gate are declared in `pyproject.toml`; fixture and golden policy is `TEST-003`. A file that changes level without its marker row is a stale map.
