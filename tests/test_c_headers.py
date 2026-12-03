@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from pyfmi_interfaces import generate_c_headers
+from pyfmi_interfaces.core import model_guid
 from pyfmi_interfaces.core.model import (
     Component,
     Enumeration,
@@ -54,8 +56,8 @@ def _string_reduction() -> Reduction:
         ),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Demo.Echo"),
         package="Demo",
     )
 
@@ -109,8 +111,8 @@ def _mixed_reduction() -> Reduction:
         variables=tuple(variables),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Demo.Echo"),
         package="Demo",
     )
 
@@ -171,8 +173,8 @@ def _enumeration_reduction() -> Reduction:
         unit_definitions=(UnitDefinition("m", (("meter", "1"),)),),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Demo.Echo"),
         package="Demo",
     )
 
@@ -194,6 +196,25 @@ def test_enumeration_items_are_namespaced_c_constants(tmp_path: Path) -> None:
         "{DEMO_ECHO_VR_MODE, DEMO_DATA_ENUMERATION, true, \"\", \"\"},"
         in component
     )
+
+
+@pytest.mark.parametrize("override", [None, "01234567-89ab-cdef-0123-456789abcdef"])
+def test_component_header_guid_uses_the_identity_model_name(
+    tmp_path: Path, override: str | None
+) -> None:
+    """Drift caught: the header guid no longer matches the identity key."""
+    reduction = _string_reduction()
+    if override is not None:
+        reduction = replace(
+            reduction,
+            identity=ExportIdentity("Demo.Echo", override),
+        )
+
+    generate_c_headers(reduction, tmp_path)
+
+    component = (tmp_path / "Demo_Echo.h").read_text(encoding="utf-8")
+    expected = model_guid("Demo.Echo", guid=override)
+    assert f'#define DEMO_ECHO_GUID "{expected}"' in component
 
 
 def test_unit_and_display_unit_are_emitted_in_vr_info(tmp_path: Path) -> None:

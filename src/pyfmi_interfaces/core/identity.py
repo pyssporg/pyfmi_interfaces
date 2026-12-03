@@ -59,7 +59,7 @@ def guid(key: str) -> str:
     return _uuid5_guid(key)
 
 
-def _checked_guid(value: str, component: str) -> str:
+def _checked_guid(value: str, model_name: str) -> str:
     """A caller-supplied guid, refused when it is empty or whitespace-only.
 
     A valid override is returned exactly as given: FMI accepts both ``{uuid}``
@@ -68,36 +68,25 @@ def _checked_guid(value: str, component: str) -> str:
     """
     if not value.strip():
         raise ValueError(
-            f"guid override for component {component!r} must not be empty or "
+            f"guid override for model {model_name!r} must not be empty or "
             "whitespace-only"
         )
     return value
 
 
-def resolve_guid(identity: ExportIdentity, component: str) -> str:
-    """The guid of one exported component: the override, else the uuid5 value."""
+def resolve_guid(identity: ExportIdentity) -> str:
+    """The component's guid: the override, else the uuid5 value."""
     if identity.guid is not None:
-        return _checked_guid(identity.guid, component)
-    return guid(identity.guid_key(component))
+        return _checked_guid(identity.guid, identity.model_name)
+    return guid(identity.guid_key())
 
 
-def component_guid(
-    composition: str,
-    component: str,
-    *,
-    direct: bool = False,
-    guid: str | None = None,
-) -> str:
-    """Stable FMI ``guid`` for one component of one export unit.
+def model_guid(model_name: str, *, guid: str | None = None) -> str:
+    """Stable derived FMI ``guid`` for one model name.
 
-    The namespace string is frozen for byte-identical GUIDs from earlier
-    releases: the ``pyssp_sysml2/`` prefix stays even though this package is
-    named differently, so a build generated earlier does not change a single
-    guid. A direct FMU model has no container level; ``direct=True`` drops the
-    root from the key, exactly as :class:`ExportIdentity` derives the
-    modelDescription guid. A non-``None`` ``guid`` wins and is returned
-    verbatim, exactly as :func:`resolve_guid` does.
+    A non-``None`` ``guid`` wins and is returned verbatim, exactly as
+    :func:`resolve_guid` does.
     """
     if guid is not None:
-        return _checked_guid(guid, component)
-    return _uuid5_guid(ExportIdentity(composition, direct).guid_key(component))
+        return _checked_guid(guid, model_name)
+    return _uuid5_guid(ExportIdentity(model_name).guid_key())

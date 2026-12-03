@@ -21,4 +21,4 @@ Done means the generated artifacts and implementation agree, the variable contra
 
 It fails when a change forces a hand-merge of a generated file or a re-copied variable list: regeneration replaces generated files whole and merges no edits. The implementer's code belongs only to the model seam, created once and never rewritten (`CP-005`).
 
-Proven for an additive change (`tests/test_regeneration.py`): markers in both model seams survive regeneration, generated surfaces change, the C++ sources compile with `g++`, and `omc` checks the Modelica package. Generated files are replaced whole. Unproven: removed-component cleanup leaves stale files, and only `linux64` is exercised.
+Proven for an additive change (`tests/test_regeneration.py`): markers in both model seams survive regeneration, generated surfaces change, the C++ sources compile with `g++`, and `omc` checks the Modelica package. Generated files are replaced whole. Unproven: removal cleanup leaves stale files, and only `linux64` is exercised.

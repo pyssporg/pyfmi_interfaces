@@ -28,7 +28,7 @@ same clock, the output is byte-identical, archive included.
 Failure: any unpinned input — an ambient clock, an identifier read from the
 environment, or unstamped archive metadata — makes the output non-reproducible.
 Archive normalization is `INFO-010`'s and is tested by
-`tests/test_package.py:230` and `tests/test_package.py:239`. The six
+`tests/test_package.py:230` and `tests/test_package.py:239`. The five
 representations' byte identity is `tests/test_cross_artifact.py:577`, and the
 naive-clock refusal is `tests/test_cross_artifact.py:589`; these are `TEST-002`'s
 evidence, not a claim that one test covers the archive too.

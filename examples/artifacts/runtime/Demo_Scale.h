@@ -3,9 +3,9 @@
 
 #include "Demo_InterfaceCommon.h"
 
-/* Generated interface for Demo.Scale. Do not edit manually. */
+/* Generated interface for Scale. Do not edit manually. */
 
-#define DEMO_SCALE_GUID "{1cd5dff9-41fe-5fdf-abd6-fe39bc507661}"
+#define DEMO_SCALE_GUID "{f9f69d93-df75-5021-883a-efac00502b09}"
 
 typedef enum Demo_Scale_ValueReference {
   DEMO_SCALE_VR_GAIN = 0,

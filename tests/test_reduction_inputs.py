@@ -22,7 +22,6 @@ from pyfmi_interfaces import (
     generate_model_description,
     generate_modelica,
     generate_python_model,
-    generate_sysml,
 )
 from pyfmi_interfaces.core.model import (
     Component,
@@ -40,7 +39,7 @@ GENERATION_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 BARE_GUID = "01234567-89ab-cdef-0123-456789abcdef"
 BRACED_GUID = "{01234567-89ab-cdef-0123-456789abcdef}"
-DEFAULT_GUID = "{1cd5dff9-41fe-5fdf-abd6-fe39bc507661}"
+DEFAULT_GUID = "{f9f69d93-df75-5021-883a-efac00502b09}"
 
 
 def _reduction() -> Reduction:
@@ -104,11 +103,10 @@ def _reduction() -> Reduction:
         ),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
     )
 
 
@@ -131,7 +129,6 @@ def test_every_emitter_accepts_a_reduction(tmp_path: Path) -> None:
     runtime = generate_c_runtime(reduction, tmp_path / "rt")
     modelica = generate_modelica(reduction, tmp_path / "mo")
     python = generate_python_model(reduction, tmp_path / "py")
-    sysml = generate_sysml(reduction, tmp_path / "sysml")
 
     assert [path.name for path in descriptions] == ["modelDescription.xml"]
     assert [path.name for path in headers] == [
@@ -142,19 +139,14 @@ def test_every_emitter_accepts_a_reduction(tmp_path: Path) -> None:
     assert "Demo_Scale_model.cpp" in [path.name for path in runtime]
     assert "Scale_Interface.mo" in [path.name for path in modelica]
     assert [path.name for path in python] == ["Demo.py", "Demo.json"]
-    assert [path.name for path in sysml] == ["Demo.sysml"]
 
     python_text = python[0].read_text(encoding="utf-8")
     assert "def model_interface() -> ModelInterface:" in python_text
     assert "from pyfmi_interfaces.model_interface import" in python_text
     assert "from pyfmi_interfaces.core" not in python_text
 
-    sysml_text = sysml[0].read_text(encoding="utf-8")
-    assert "part def Scale" in sysml_text
-    assert "in port u : Signal;" in sysml_text
-
     xml = descriptions[0].read_text(encoding="utf-8")
-    assert 'modelName="Root.Scale"' in xml
+    assert 'modelName="Scale"' in xml
     assert '<ScalarVariable name="gain"' in xml
     assert '<ScalarVariable name="u"' in xml
     assert '<ScalarVariable name="y"' in xml
@@ -179,7 +171,7 @@ def test_component_header_guid_matches_model_description(
     reduction = _reduction()
     if override is not None:
         reduction = replace(
-            reduction, identity=ExportIdentity("Root", False, override)
+            reduction, identity=ExportIdentity("Scale", override)
         )
 
     description = generate_model_description(
@@ -204,6 +196,9 @@ def test_facade_exposes_only_the_artifact_surface() -> None:
         "export_identity",
         "fmu_units",
         "resolve_system",
+        "select_component",
+        "generate_sysml",
+        "sysml",
         "to_reduction",
     }
 

@@ -317,31 +317,19 @@ def _per_element(value: object, array: int | None) -> tuple[object | None, ...]:
 
 @dataclass(frozen=True)
 class ExportIdentity:
-    """How the export unit names the components it exports.
+    """The FMI identity of the one exported component.
 
-    A container root exports leaf components as ``<system>.<component>``. A
-    part definition that is itself the FMU model (``:> FmuModel``) exports
-    itself under its bare name, so the FMI identity of a direct FMU is the
-    definition name rather than ``<name>.<name>``.
-
-    ``guid`` is an optional caller-supplied guid used verbatim for every
-    component; ``None`` keeps the frozen uuid5-derived guid.
+    ``model_name`` is the FMI ``modelName``; the system layer supplies any
+    system qualification. ``guid`` is an optional caller-supplied guid used
+    verbatim; ``None`` keeps the uuid5-derived guid.
     """
 
-    system: str
-    direct: bool
+    model_name: str
     guid: str | None = None
 
-    def model_name(self, component: str) -> str:
-        """FMI ``modelName`` of one exported component."""
-        return component if self.direct else f"{self.system}.{component}"
-
-    def guid_key(self, component: str) -> str:
-        """Frozen uuid5 name of one exported component's guid."""
-        # Frozen for byte-identical GUIDs from earlier releases; never rename
-        # the namespace.
-        scope = "pyssp_sysml2" if self.direct else f"pyssp_sysml2/{self.system}"
-        return f"{scope}/{component}"
+    def guid_key(self) -> str:
+        """Stable uuid5 name of the component's derived guid."""
+        return self.model_name
 
 
 @dataclass(frozen=True)
@@ -360,35 +348,21 @@ class Experiment:
 
 @dataclass(frozen=True)
 class Reduction:
-    """One export unit reduced to the input every artifact generator needs.
+    """One component reduced to the input every artifact generator needs.
 
-    ``components`` carries the complete variable set, ``identity`` the naming
-    rule, ``package`` the default header/type prefix, ``root`` the optional root
-    name, ``attributes`` the root part definition's authored attributes, and
-    ``experiment`` the export unit's optional default experiment. A caller that
-    already holds a ``Reduction`` can run any generator from that object alone.
-    ``generation_tool`` is a producer-supplied ``generationTool`` string; ``None``
-    keeps the package's default.
+    ``component`` carries the complete variable set, ``identity`` the FMI name
+    and guid, ``package`` the default header/type prefix, and ``experiment`` the
+    optional default experiment. A caller that already holds a ``Reduction`` can
+    run any generator from that object alone. ``generation_tool`` is a
+    producer-supplied ``generationTool`` string; ``None`` keeps the package's
+    default.
     """
 
-    components: tuple[Component, ...]
+    component: Component
     identity: ExportIdentity
     package: str
     experiment: Experiment | None = None
-    root: str | None = None
-    attributes: tuple[tuple[str, object], ...] = ()
     generation_tool: str | None = None
-
-    def with_component(self, component: Component) -> Reduction:
-        """Return a copy with ``component`` appended."""
-        return replace(self, components=self.components + (component,))
-
-    def without_component(self, name: str) -> Reduction:
-        """Return a copy without the component named ``name``."""
-        remaining = tuple(c for c in self.components if c.name != name)
-        if len(remaining) == len(self.components):
-            raise ValueError(f"No component named {name!r}")
-        return replace(self, components=remaining)
 
 
 def resolve(reduction: Reduction) -> Reduction:
@@ -400,13 +374,14 @@ def resolve(reduction: Reduction) -> Reduction:
     declaration position. Exporters call this once at entry, so they read
     concrete integers and never re-derive the numbering themselves.
     """
-    components: list[Component] = []
-    for component in reduction.components:
-        _check_component_definitions(component)
-        components.append(
-            replace(component, variables=_resolve_variables(component.variables))
-        )
-    return replace(reduction, components=tuple(components))
+    component = reduction.component
+    _check_component_definitions(component)
+    return replace(
+        reduction,
+        component=replace(
+            component, variables=_resolve_variables(component.variables)
+        ),
+    )
 
 
 def _resolve_variables(variables: tuple[Variable, ...]) -> tuple[Variable, ...]:
@@ -486,52 +461,29 @@ def _check_component_definitions(component: Component) -> None:
 
 
 def check_unique(reduction: Reduction) -> None:
-    """Refuse a reduction whose component-qualified keys are ambiguous.
+    """Refuse a component whose variable keys are ambiguous.
 
-    The index keys on ``(component, variable name)`` and
-    ``(component, value_reference)``; a duplicate component name would also make
-    the component itself ambiguous. Every ambiguity is a ``ValueError`` naming
-    the offender, raised before anything is written.
+    The variables must have unique names and unique value references. Every
+    ambiguity is a ``ValueError`` naming the offender, raised before anything is
+    written.
     """
-    seen_components: set[str] = set()
-    for component in reduction.components:
-        if component.name in seen_components:
+    component = reduction.component
+
+    names: set[str] = set()
+    for variable in component.variables:
+        if variable.name in names:
             raise ValueError(
-                f"duplicate component name {component.name!r}: component names "
-                "must be unique across the reduction"
+                f"duplicate variable name {variable.name!r} in component "
+                f"{component.name!r}: variable names must be unique"
             )
-        seen_components.add(component.name)
+        names.add(variable.name)
 
-        names: set[str] = set()
-        for variable in component.variables:
-            if variable.name in names:
-                raise ValueError(
-                    f"duplicate variable name {variable.name!r} in component "
-                    f"{component.name!r}: variable names must be unique within "
-                    "a component"
-                )
-            names.add(variable.name)
-
-        references: set[int] = set()
-        for variable in component.variables:
-            if variable.value_reference in references:
-                raise ValueError(
-                    f"duplicate value_reference {variable.value_reference!r} "
-                    f"in component {component.name!r}: value references must be "
-                    "unique within a component"
-                )
-            references.add(variable.value_reference)
-
-
-def select_component(reduction: Reduction, name: str) -> Component:
-    """Return the exported component named ``name``.
-
-    This is the one component-selection rule: a component is addressed by its
-    exported name, and an unknown name is a ``ValueError`` rather than a silent
-    miss. Generators call it instead of walking ``Reduction.components``
-    themselves.
-    """
-    for candidate in reduction.components:
-        if candidate.name == name:
-            return candidate
-    raise ValueError(f"No exported component named {name!r}")
+    references: set[int] = set()
+    for variable in component.variables:
+        if variable.value_reference in references:
+            raise ValueError(
+                f"duplicate value_reference {variable.value_reference!r} "
+                f"in component {component.name!r}: value references must be "
+                "unique"
+            )
+        references.add(variable.value_reference)

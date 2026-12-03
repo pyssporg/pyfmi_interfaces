@@ -24,7 +24,7 @@ is mistaken for runtime and a parser package slips back in.
 | `pytest` | dev/test | runner, fixtures, markers, subprocess | fault-specific levels and goldens | test-only, not shipped |
 | `ruff` | dev/lint | explicit lint gate (`pyproject.toml`) | fast E/F subset | no formatter or typecheck |
 | `fmpy` | dev/test oracle | independent FMI 2.0 parse of the generated description (`tests/test_oracles.py`) | XSD, variable-name, and model-structure validation | parses XML only; does not execute a model |
-| `pycps_sysml`, `pyssp_sysml` | forbidden | parser coupling would make output an input | blocks output becoming input | no SysML or modelDescription read-back (`INFO-018`) |
+| `pyfmi_sysml`, `pyssp_sysml` | forbidden | parser coupling would make output an input | blocks output becoming input | no SysML or modelDescription read-back (`INFO-018`) |
 
 Allowed imports and the import ban are `INFO-024`'s. `pyssp_standard` is the only
 runtime dependency; the others are build or test tools. A build tool read as

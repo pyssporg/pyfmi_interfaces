@@ -29,11 +29,11 @@ name; Integer, Boolean, String, and Enumeration are discrete, only Real
 continuous. A variable may leave `value_reference` and `index` unset: `resolve`
 keeps a supplied reference, gives each unset one the smallest free integer in
 declaration order, and writes the 1-based position as `index`. The registry
-resolves before dispatch and each family at entry, then refuses duplicates.
+resolves before dispatch and each family at entry, then refuses duplicate
+variable names and value references within the component.
 
 Builders append to immutable values: `Component.with_variable(s)`,
 `without_variable`, `with_parameter`, and `with_port` derive variables through
-`parameter_variables` and `port_variables`; `Reduction.with_component` and
-`without_component` mirror that. Unit, display unit, declared type, `initial`,
+`parameter_variables` and `port_variables`. Unit, display unit, declared type, `initial`,
 `capabilities`, `enumerations`, `unit_definitions`, and `generation_tool` pass
 through verbatim. Dispatch is `INFO-023`'s; guid derivation is `INFO-005`'s.

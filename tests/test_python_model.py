@@ -141,8 +141,8 @@ def _scale_component() -> Component:
 
 def _rich_reduction() -> Reduction:
     return Reduction(
-        components=(_scale_component(),),
-        identity=ExportIdentity("Root", False, GUID),
+        component=_scale_component(),
+        identity=ExportIdentity("Scale", GUID),
         package="Demo",
         experiment=Experiment(
             start_time=0.0,
@@ -150,8 +150,6 @@ def _rich_reduction() -> Reduction:
             tolerance=1e-6,
             step_size=0.1,
         ),
-        root="Root",
-        attributes=(("author", "tests"), ("revision", 3)),
     )
 
 
@@ -192,7 +190,7 @@ def _enum_reduction() -> Reduction:
             ),
         ),
     )
-    return replace(_rich_reduction(), components=(component,))
+    return replace(_rich_reduction(), component=component)
 
 
 def _load(path: Path) -> ModuleType:
@@ -256,18 +254,14 @@ def test_model_index_lookups_share_the_payload_objects(
     module = _load(module_path)
     index = module.model_index()
 
-    component = next(
-        item
-        for item in module.MODEL_INTERFACE.components
-        if item.name == "Scale"
-    )
-    variable = index.by_name[("Scale", "gain")]
+    component = module.MODEL_INTERFACE.component
+    variable = index.by_name["gain"]
 
+    assert component.name == "Scale"
     assert isinstance(variable, InterfaceVariable)
-    assert index.variable("Scale", "gain") is variable
-    assert index.by_value_reference[("Scale", 0)] is variable
-    assert index.variable_by_value_reference("Scale", 0) is variable
-    assert index.by_component["Scale"] is component
+    assert index.variable("gain") is variable
+    assert index.by_value_reference[0] is variable
+    assert index.variable_by_value_reference(0) is variable
 
 
 def test_model_index_maps_are_read_only(tmp_path: Path) -> None:
@@ -275,7 +269,7 @@ def test_model_index_maps_are_read_only(tmp_path: Path) -> None:
     index = _load(module_path).model_index()
 
     with pytest.raises(TypeError):
-        index.by_name[("Scale", "gain")] = index.by_name[("Scale", "gain")]
+        index.by_name["gain"] = index.by_name["gain"]
 
 
 def test_generate_builds_the_interface_once(
@@ -322,16 +316,14 @@ def test_initial_unknowns_are_json_lists(tmp_path: Path) -> None:
     """Drift caught: a tuple in ``to_dict`` breaks JSON round-trip equality."""
     reduction = replace(
         _rich_reduction(),
-        components=(
-            replace(_scale_component(), initial_unknowns=(3, 4)),
-        ),
+        component=replace(_scale_component(), initial_unknowns=(3, 4)),
     )
 
     module_path, json_path = generate_python_model(reduction, tmp_path)
     module = _load(module_path)
     data = json.loads(json_path.read_text(encoding="utf-8"))
 
-    assert data["components"][0]["initial_unknowns"] == [3, 4]
+    assert data["component"]["initial_unknowns"] == [3, 4]
     assert data == module.model_interface().to_dict()
 
 
@@ -346,15 +338,15 @@ def test_to_dict_uses_data_type_and_format_version_two(
 
     assert interface["format"] == "pyfmi_interfaces.model-interface"
     assert interface["format_version"] == 2
-    for component in interface["components"]:
-        for variable in component["variables"]:
-            assert "data_type" in variable
-            assert "type_name" not in variable
-        for parameter in component["parameters"]:
-            assert "type_name" in parameter
-        for port in component["ports"]:
-            for field in port["fields"]:
-                assert "type_name" in field
+    component = interface["component"]
+    for variable in component["variables"]:
+        assert "data_type" in variable
+        assert "type_name" not in variable
+    for parameter in component["parameters"]:
+        assert "type_name" in parameter
+    for port in component["ports"]:
+        for field in port["fields"]:
+            assert "type_name" in field
 
 
 def test_interface_matches_the_model_description_identity(
@@ -367,15 +359,12 @@ def test_interface_matches_the_model_description_identity(
     interface = json.loads(json_path.read_text(encoding="utf-8"))
 
     assert interface["fmi_version"] == FMI_VERSION == "2.0"
-    assert len(interface["components"]) == len(reduction.components)
-    for component, entry in zip(
-        reduction.components, interface["components"], strict=True
-    ):
-        document = model_description_document(reduction, component)
-        assert entry["model_name"] == document.model_name
-        assert entry["guid"] == document.guid
-        assert entry["guid"] == GUID
-        assert interface["fmi_version"] == document.fmi_version
+    entry = interface["component"]
+    document = model_description_document(reduction)
+    assert entry["model_name"] == document.model_name
+    assert entry["guid"] == document.guid
+    assert entry["guid"] == GUID
+    assert interface["fmi_version"] == document.fmi_version
 
 
 def test_default_module_is_a_thin_loader(tmp_path: Path) -> None:
@@ -447,12 +436,10 @@ def _dict_order_reduction(*, reverse: bool) -> Reduction:
     )
     return replace(
         _rich_reduction(),
-        components=(
-            replace(
-                component,
-                variables=variables,
-                attributes=(("quantity", "dimensionless"), ("limits", limits)),
-            ),
+        component=replace(
+            component,
+            variables=variables,
+            attributes=(("quantity", "dimensionless"), ("limits", limits)),
         ),
     )
 
@@ -496,10 +483,18 @@ def test_both_artifacts_are_deterministic(tmp_path: Path) -> None:
 
 
 def test_empty_package_still_writes_both_artifacts(tmp_path: Path) -> None:
-    """An empty reduction is faithful, so the fallback stem is ``model``."""
+    """An empty component is faithful, so the fallback stem is ``model``."""
     reduction = Reduction(
-        components=(),
-        identity=ExportIdentity("Root", True),
+        component=(
+            Component(
+                name="Empty",
+                doc=None,
+                parameters=(),
+                ports=(),
+                variables=(),
+            )
+        ),
+        identity=ExportIdentity("Empty"),
         package="",
     )
 
@@ -510,32 +505,19 @@ def test_empty_package_still_writes_both_artifacts(tmp_path: Path) -> None:
     assert json_path.name == "model.json"
     interface = module.model_interface()
     assert isinstance(interface, ModelInterface)
-    assert interface.components == ()
+    assert interface.component.name == "Empty"
     assert interface.experiment is None
     assert module.MODEL_INDEX.by_name == {}
-    assert json.loads(json_path.read_text(encoding="utf-8"))["components"] == []
-
-
-def test_duplicate_component_names_are_refused(tmp_path: Path) -> None:
-    first = _scale_component()
-    second = replace(first, doc="A second component with the same name.")
-    reduction = Reduction(
-        components=(first, second),
-        identity=ExportIdentity("Root", False),
-        package="Demo",
-    )
-
-    with pytest.raises(ValueError, match=r"duplicate component name 'Scale'"):
-        generate_python_model(reduction, tmp_path)
-    assert list(tmp_path.iterdir()) == []
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    assert data["component"]["variables"] == []
 
 
 def test_duplicate_variable_names_are_refused(tmp_path: Path) -> None:
     component = _scale_component()
     variables = (*component.variables, replace(component.variables[0], index=99))
     reduction = Reduction(
-        components=(replace(component, variables=variables),),
-        identity=ExportIdentity("Root", False),
+        component=replace(component, variables=variables),
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
 
@@ -554,8 +536,8 @@ def test_duplicate_value_references_are_refused(tmp_path: Path) -> None:
         *component.variables[2:],
     )
     reduction = Reduction(
-        components=(replace(component, variables=variables),),
-        identity=ExportIdentity("Root", False),
+        component=replace(component, variables=variables),
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
 
@@ -592,8 +574,8 @@ def test_one_port_definition_with_different_fields_is_allowed(
         ),
     )
     reduction = Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
 
@@ -606,13 +588,13 @@ def test_one_port_definition_with_different_fields_is_allowed(
 
 def test_custom_object_in_variable_start_is_refused(tmp_path: Path) -> None:
     reduction = _rich_reduction()
-    component = reduction.components[0]
+    component = reduction.component
     variables = tuple(
         replace(variable, start=object()) if variable.name == "gain" else variable
         for variable in component.variables
     )
     broken = replace(
-        reduction, components=(replace(component, variables=variables),)
+        reduction, component=replace(component, variables=variables)
     )
 
     with pytest.raises(TypeError, match=r"Scale\.gain\.start must be"):
@@ -621,12 +603,10 @@ def test_custom_object_in_variable_start_is_refused(tmp_path: Path) -> None:
 
 def test_bytes_are_refused_by_owner(tmp_path: Path) -> None:
     reduction = _rich_reduction()
-    component = reduction.components[0]
+    component = reduction.component
     broken = replace(
         reduction,
-        components=(
-            replace(component, attributes=(("blob", b"\x00"),)),
-        ),
+        component=replace(component, attributes=(("blob", b"\x00"),)),
     )
 
     with pytest.raises(TypeError, match=r"Scale\.blob must not be bytes"):
@@ -635,10 +615,10 @@ def test_bytes_are_refused_by_owner(tmp_path: Path) -> None:
 
 def test_dictionary_with_non_string_keys_is_refused(tmp_path: Path) -> None:
     reduction = _rich_reduction()
-    component = reduction.components[0]
+    component = reduction.component
     broken = replace(
         reduction,
-        components=(replace(component, attributes=(("mapping", {1: "x"}),)),),
+        component=replace(component, attributes=(("mapping", {1: "x"}),)),
     )
 
     with pytest.raises(
@@ -655,7 +635,7 @@ def test_lists_tuples_and_string_keyed_dicts_are_converted(
     _, json_path = generate_python_model(reduction, tmp_path)
     interface = json.loads(json_path.read_text(encoding="utf-8"))
 
-    component = interface["components"][0]
+    component = interface["component"]
     assert component["attributes"] == [
         {"name": "quantity", "value": "dimensionless"},
         {"name": "limits", "value": {"min": 0.0, "max": 10.0}},
@@ -671,13 +651,13 @@ def test_non_finite_variable_start_is_refused(
     tmp_path: Path, value: float
 ) -> None:
     reduction = _rich_reduction()
-    component = reduction.components[0]
+    component = reduction.component
     variables = tuple(
         replace(variable, start=value) if variable.name == "gain" else variable
         for variable in component.variables
     )
     broken = replace(
-        reduction, components=(replace(component, variables=variables),)
+        reduction, component=replace(component, variables=variables)
     )
 
     with pytest.raises(
@@ -711,14 +691,14 @@ def test_generate_resolves_value_references_and_indices(
 ) -> None:
     """Drift caught: an exporter re-derives numbering instead of resolving."""
     reduction = _enum_reduction()
-    mode = reduction.components[0].variables[-1]
+    mode = reduction.component.variables[-1]
     assert mode.value_reference is None
     assert mode.index is None
 
     _, json_path = generate_python_model(reduction, tmp_path)
     data = json.loads(json_path.read_text(encoding="utf-8"))
 
-    variables = data["components"][0]["variables"]
+    variables = data["component"]["variables"]
     assert [variable["value_reference"] for variable in variables] == [
         0,
         1,
@@ -735,9 +715,7 @@ def test_enum_definitions_and_units_are_in_the_json_payload(
 ) -> None:
     """Drift caught: the canonical JSON drops enums or the new unit metadata."""
     _, json_path = generate_python_model(_enum_reduction(), tmp_path)
-    component = json.loads(json_path.read_text(encoding="utf-8"))[
-        "components"
-    ][0]
+    component = json.loads(json_path.read_text(encoding="utf-8"))["component"]
 
     assert component["enumerations"] == [
         {
@@ -786,7 +764,7 @@ def test_static_module_exposes_enum_and_unit_metadata(
     """Drift caught: the generated static view exposes only the old mirror."""
     module_path, _ = generate_python_model(_enum_reduction(), tmp_path)
     module = _load(module_path)
-    component = module.MODEL_INTERFACE.components[0]
+    component = module.MODEL_INTERFACE.component
 
     enumeration = component.enumerations[0]
     assert enumeration.name == "Mode"
@@ -801,10 +779,10 @@ def test_static_module_exposes_enum_and_unit_metadata(
         ("s", "-1"),
     ]
 
-    mode = module.MODEL_INDEX.variable("Scale", "mode")
+    mode = module.MODEL_INDEX.variable("mode")
     assert mode.data_type == "Enumeration"
     assert mode.declared_type == "Mode"
-    unit_variable = module.MODEL_INDEX.variable("Scale", "u")
+    unit_variable = module.MODEL_INDEX.variable("u")
     assert unit_variable.unit == "m/s"
     assert unit_variable.display_unit == "km/h"
 
@@ -814,7 +792,7 @@ def test_old_json_without_new_keys_still_loads(tmp_path: Path) -> None:
     _, json_path = generate_python_model(_rich_reduction(), tmp_path)
     data = json.loads(json_path.read_text(encoding="utf-8"))
 
-    component = data["components"][0]
+    component = data["component"]
     assert "enumerations" not in component
     assert "unit_definitions" not in component
     for variable in component["variables"]:

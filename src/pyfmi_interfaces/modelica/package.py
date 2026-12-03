@@ -1,7 +1,7 @@
 """Modelica interface packages generated from a reduction.
 
 The connector set is the Modelica mirror of the FMI interface: one ``connector``
-per distinct port definition used by the exported components, with the same
+per distinct port definition used by the one exported component, with the same
 fields in the same order the FMI reduction uses. The names are configuration,
 not constants: the root package, the enclosing ``within`` clause, and the
 subpackage layout are arguments, and nothing domain-specific is emitted.
@@ -14,7 +14,7 @@ the Modelica counterpart of the C++ model file. A ``partial model`` is exempt
 from balance checking, so the generated half always checks clean while the
 implementer's half fails to build until it has equations.
 
-A connector is a type, so a definition used by components in different
+A connector is a type, so a definition used by ports in different
 directions cannot declare a direction that is true everywhere. The connectors are
 undirected, and each port instance in ``<Name>_Interface`` carries ``input``,
 ``output``, or nothing when the usage is ``inout`` or undirected. Direction on
@@ -78,24 +78,23 @@ def _interface_model_name(component: Component) -> str:
 
 
 def _port_definitions(
-    exported: list[Component],
+    component: Component,
 ) -> dict[str, tuple[Field, ...]]:
-    """Field sets per distinct port definition, keyed by definition name.
+    """Field sets per distinct port definition in the component.
 
     Two usages of one definition must agree on the fields. Connectors stay
     undirected: direction belongs on the instance in the partial model, so one
-    definition can serve an input and an output component.
+    definition can serve an input and an output port.
     """
     fields_by_definition: dict[str, tuple[Field, ...]] = {}
-    for component in exported:
-        for port in component.ports:
-            known = fields_by_definition.get(port.definition)
-            if known is not None and known != port.fields:
-                raise ValueError(
-                    f"port definition {port.definition!r} disagrees between "
-                    f"usages: {known} != {port.fields}"
-                )
-            fields_by_definition[port.definition] = port.fields
+    for port in component.ports:
+        known = fields_by_definition.get(port.definition)
+        if known is not None and known != port.fields:
+            raise ValueError(
+                f"port definition {port.definition!r} disagrees between "
+                f"usages: {known} != {port.fields}"
+            )
+        fields_by_definition[port.definition] = port.fields
     return fields_by_definition
 
 
@@ -181,28 +180,17 @@ def _modelica_literal(
 
 
 def _enumerations(
-    exported: list[Component],
+    component: Component,
 ) -> dict[str, tuple[tuple[str, int], ...]]:
-    """Enumeration items per name across the package.
+    """Enumeration items per name in the component.
 
-    FMI scopes a type definition to one component; the Modelica package has one
-    shared type namespace, so two components may reuse a name only when they
-    declare it identically.
+    ``resolve`` already refuses a duplicate name within the component, so this
+    is a direct read of the one component's declarations.
     """
-    definitions: dict[str, tuple[tuple[str, int], ...]] = {}
-    owners: dict[str, str] = {}
-    for component in exported:
-        for enumeration in component.enumerations:
-            known = definitions.get(enumeration.name)
-            if known is not None and known != enumeration.items:
-                raise ValueError(
-                    f"enumeration {enumeration.name!r} disagrees between "
-                    f"components {owners[enumeration.name]!r} and "
-                    f"{component.name!r}: {known} != {enumeration.items}"
-                )
-            definitions[enumeration.name] = enumeration.items
-            owners.setdefault(enumeration.name, component.name)
-    return definitions
+    return {
+        enumeration.name: enumeration.items
+        for enumeration in component.enumerations
+    }
 
 
 def _parameter_declarations(component: Component) -> list[str]:
@@ -328,11 +316,13 @@ def _enclosing_package_text(package: str, within: str | None) -> str:
     return "\n".join([header, f"package {package}", f"end {package};", ""])
 
 
-def _order_text(exported: list[Component]) -> str:
-    lines = [INTERFACES, GENERATED]
-    for component in exported:
-        lines.append(_interface_model_name(component))
-        lines.append(component.name)
+def _order_text(component: Component) -> str:
+    lines = [
+        INTERFACES,
+        GENERATED,
+        _interface_model_name(component),
+        component.name,
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -386,14 +376,14 @@ def generate_modelica(
 ) -> list[Path]:
     """Write the Modelica interface package and return every file it wrote.
 
-    ``reduction`` is the interface model; it already fixes the export root.
+    ``reduction`` is the one-component interface model.
     The package lives under ``output_dir/<within path>/<package>/``; a
     non-default ``within`` also emits the minimal enclosing packages and their
     ``package.order`` files so the hierarchy loads from its top. The generated
     root holds ``package.mo``, ``package.order``, ``Interfaces.mo`` (the four
     primitive input/output aliases), ``GeneratedInterfaces.mo`` (the
-    enumeration types and one connector per port definition), and per exported
-    component ``<Name>_Interface.mo`` (parameters and connector instances) plus
+    enumeration types and one connector per port definition), and the
+    component's ``<Name>_Interface.mo`` (parameters and connector instances) plus
     ``<Name>.mo`` (created once, never rewritten). The ``within`` clause is
     carried only in the generated root ``package.mo``; enclosing packages carry
     only their own structural clause.
@@ -401,9 +391,9 @@ def generate_modelica(
     if within is not None:
         within = within.strip() or None
     reduction = resolve(reduction)
-    exported = list(reduction.components)
-    definitions = _port_definitions(exported)
-    enumerations = _enumerations(exported)
+    component = reduction.component
+    definitions = _port_definitions(component)
+    enumerations = _enumerations(component)
 
     output = Path(output_dir)
     within_parts = within.split(".") if within is not None else []
@@ -411,7 +401,7 @@ def generate_modelica(
     parent = _parent_scope(package, within)
     files = {
         root / "package.mo": _package_text(package, within),
-        root / "package.order": _order_text(exported),
+        root / "package.order": _order_text(component),
         root / f"{INTERFACES}.mo": _interfaces_text(parent),
         root / f"{GENERATED}.mo": _generated_text(
             parent, definitions, enumerations
@@ -426,18 +416,16 @@ def generate_modelica(
             enclosing_package, enclosing_within
         )
         files[enclosing / "package.order"] = f"{child}\n"
-    for component in exported:
-        name = _interface_model_name(component)
-        files[root / f"{name}.mo"] = _interface_text(parent, component)
+    name = _interface_model_name(component)
+    files[root / f"{name}.mo"] = _interface_text(parent, component)
 
     for path, text in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
     written = list(files)
-    for component in exported:
-        model = root / f"{component.name}.mo"
-        if not model.exists():
-            model.write_text(_model_text(parent, component), encoding="utf-8")
-            written.append(model)
+    model = root / f"{component.name}.mo"
+    if not model.exists():
+        model.write_text(_model_text(parent, component), encoding="utf-8")
+        written.append(model)
     return sorted(written)

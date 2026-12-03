@@ -27,7 +27,6 @@ the pin's API facts are `INFO-010`'s and the install procedure is `INFO-012`'s.
 |---|---|
 | `pyssp_standard` | production: `standard.fmi2.model`, `.codec`, `.validation` only in `model_description/`; `FMU` only in `fmu/`; test: `pyssp_standard.common.archive` |
 | stdlib | all modules; `model_interface.py` is stdlib-only |
-| `pycps_sysml`, `pyssp_sysml` | none |
 | `fmpy`, `pytest`, `ruff` | tests/dev only |
 
 Role, gain, and limitation per library are `INFO-025`'s; `src/` has no other

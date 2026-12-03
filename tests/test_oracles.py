@@ -30,7 +30,7 @@ from pyfmi_interfaces.core.model import (
 pytestmark = pytest.mark.component
 
 GENERATION_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
-DEFAULT_GUID = "{1cd5dff9-41fe-5fdf-abd6-fe39bc507661}"
+DEFAULT_GUID = "{f9f69d93-df75-5021-883a-efac00502b09}"
 
 
 def _reduction() -> Reduction:
@@ -94,11 +94,10 @@ def _reduction() -> Reduction:
         ),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
     )
 
 
@@ -118,7 +117,7 @@ def test_fmpy_validates_the_generated_model_description(tmp_path: Path) -> None:
     )
 
     assert model.fmiVersion == "2.0"
-    assert model.modelName == "Root.Scale"
+    assert model.modelName == "Scale"
     assert model.guid == DEFAULT_GUID
     assert model.coSimulation is not None
     assert model.coSimulation.modelIdentifier == "Scale"

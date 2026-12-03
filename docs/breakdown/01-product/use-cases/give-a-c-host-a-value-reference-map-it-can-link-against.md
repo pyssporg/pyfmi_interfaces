@@ -15,9 +15,9 @@ A C implementer linking a host against generated declarations uses this scenario
 
 ---
 
-The C implementer asks: "give me the value references and per-component memory layouts my host must link against."
+The C implementer asks: "give me the value references and component memory layout my host must link against."
 
-They receive one shared declaration of the port payloads and one per component that lists each variable's value reference, data type, and writability, all matching the same identity the description carries. The headers present the same variable set and value references as every other representation (`CP-002`), for a linking host that would otherwise translate them by hand (`CP-006`).
+They receive one shared declaration of the port payloads and one component header that lists each variable's value reference, data type, and writability, all matching the same identity the description carries. The headers present the same variable set and value references as every other representation (`CP-002`), for a linking host that would otherwise translate them by hand (`CP-006`).
 
 It fits a C host or a C-implemented model: the declarations are the contract the host compiles against, and regeneration replaces them whole when the interface moves.
 

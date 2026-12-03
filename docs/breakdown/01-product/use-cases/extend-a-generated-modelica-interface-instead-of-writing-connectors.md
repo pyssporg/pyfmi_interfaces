@@ -17,7 +17,7 @@ A Modelica modeler importing the generated package uses this scenario to know wh
 
 The Modelica modeler asks: "give me the connectors and a partial interface model I extend with equations."
 
-They receive a package holding one connector per port definition and, per component, a partial interface model with its parameters and directed port instances, beside an empty model to extend. The package presents the same variable set and directions as the other representations (`CP-002`), for a Modelica tool that would otherwise hand-build connectors (`CP-006`).
+They receive a package holding one connector per port definition and, for the component, a partial interface model with its parameters and directed port instances, beside an empty model to extend. The package presents the same variable set and directions as the other representations (`CP-002`), for a Modelica tool that would otherwise hand-build connectors (`CP-006`).
 
 It fits model authoring inside a Modelica tool: regeneration replaces the generated interface halves whole while the implementer-owned model keeps its equations.
 

@@ -13,7 +13,7 @@ from pyfmi_interfaces.core.identity import (
     FMI_VERSION,
     GENERATION_TIME_FORMAT,
     GUID_NAMESPACE,
-    component_guid,
+    model_guid,
     format_generation_time,
     guid,
     resolve_guid,
@@ -33,7 +33,6 @@ from pyfmi_interfaces.core.model import (
     parameter_variables,
     port_variables,
     resolve,
-    select_component,
 )
 from pyfmi_interfaces.core.representation import (
     Representation,
@@ -81,7 +80,7 @@ __all__ = [
     "Variable",
     "c_type",
     "check_unique",
-    "component_guid",
+    "model_guid",
     "export",
     "export_all",
     "fmi2_headers",
@@ -96,6 +95,5 @@ __all__ = [
     "resolve",
     "resolve_guid",
     "sanitize_identifier",
-    "select_component",
     "utc_now",
 ]

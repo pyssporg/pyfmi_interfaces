@@ -2,7 +2,7 @@
 id: INFO-002
 type: info
 title: Module map
-summary: One core package, one subpackage per representation family, the packaging family, bundled FMI headers, a stable model-interface runtime module whose default generated loader stays free of core, and a deprecated shim, with a one-way core-to-family dependency and registry declarations that must exist.
+summary: One core package, one subpackage per representation family, the packaging family, bundled FMI headers, and a stable model-interface runtime module whose default generated loader stays free of core, with a one-way core-to-family dependency and registry declarations that must exist.
 date: 2026-12-02
 status: current
 ---
@@ -24,12 +24,10 @@ the spelling rules (`INFO-003`, `INFO-023`, `CP-002`).
 - `model_description/` emits the FMI 2.0 document (`INFO-005`).
 - `c/` writes the C headers and C++17 runtime, copying bundled FMI headers (`INFO-006`, `INFO-015`).
 - `modelica/` writes the package and partial model (`INFO-007`).
-- `sysml/` writes the SysML v2 interface view (`INFO-021`).
 - `python/` writes the typed loader and canonical JSON (`INFO-022`).
 - `fmu/` binds `pyfmi package` upstream (`INFO-008`).
 
-The deprecated `pyfmi_sysml2` shim re-exports it. `model_interface.py` is the
-stable runtime module: the default generated loader imports stdlib and it, never
+`model_interface.py` is the stable runtime module: the default generated loader imports stdlib and it, never
 `core/`, while `include_reduction=True` opts in, lazily importing `core` and
 rebuilding the input.
 

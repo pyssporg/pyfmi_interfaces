@@ -5,8 +5,8 @@ The view is built directly from the caller's
 :mod:`pyfmi_interfaces.model_interface` types; nothing here parses an FMU or
 reads the runtime interface. :func:`build_model_interface` produces the typed
 view, :func:`render_interface_json` serializes its canonical mapping
-deterministically, and :func:`check_unique` refuses a reduction whose
-component-qualified keys would be ambiguous.
+deterministically, and :func:`check_unique` refuses a reduction whose variable
+keys would be ambiguous.
 
 Every authored value is converted to JSON, never stringified: ``bytes``,
 non-finite floats, dictionaries with non-string keys, and custom objects are
@@ -39,7 +39,6 @@ from pyfmi_interfaces.model_interface import (
     InterfaceEnumerationItem,
     InterfaceExperiment,
     InterfaceField,
-    InterfaceIdentity,
     InterfacePort,
     InterfaceUnitBase,
     InterfaceUnitDefinition,
@@ -160,7 +159,6 @@ def _port(component: str, port: PortGroup) -> InterfacePort:
 
 def _variable(component: str, variable: Variable) -> InterfaceVariable:
     return InterfaceVariable(
-        component=component,
         name=variable.name,
         value_reference=variable.value_reference,
         data_type=variable.type_name,
@@ -184,8 +182,8 @@ def _component(reduction: Reduction, component: Component) -> InterfaceComponent
     name = component.name
     return InterfaceComponent(
         name=name,
-        model_name=reduction.identity.model_name(name),
-        guid=resolve_guid(reduction.identity, name),
+        model_name=reduction.identity.model_name,
+        guid=resolve_guid(reduction.identity),
         doc=component.doc,
         parameters=_fields(component.parameters),
         ports=tuple(_port(name, port) for port in component.ports),
@@ -236,19 +234,9 @@ def build_model_interface(reduction: Reduction) -> ModelInterface:
         format_version=FORMAT_VERSION,
         name=reduction.package,
         fmi_version=FMI_VERSION,
-        root=reduction.root,
-        identity=InterfaceIdentity(
-            system=reduction.identity.system,
-            direct=reduction.identity.direct,
-            guid=reduction.identity.guid,
-        ),
         experiment=_experiment(reduction),
-        attributes=_attributes(reduction.attributes, "Reduction"),
         generation_tool=reduction.generation_tool,
-        components=tuple(
-            _component(reduction, component)
-            for component in reduction.components
-        ),
+        component=_component(reduction, reduction.component),
     )
 
 

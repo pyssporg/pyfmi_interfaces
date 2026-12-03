@@ -1,4 +1,4 @@
-"""Build a ``Reduction`` by hand and export all six representations.
+"""Build a ``Reduction`` by hand and export all five representations.
 
 Run from the workspace root:
 
@@ -6,9 +6,9 @@ Run from the workspace root:
 
 The representations land under ``examples/artifacts/`` unless ``--out`` is
 given, one directory per registry name: model-description, c, runtime,
-modelica, sysml, and python. Those files are checked in as reference output;
-the command regenerates them. The script uses ``export_all``; it does not
-compile or package anything.
+modelica, and python. Those files are checked in as reference output; the
+command regenerates them. The script uses ``export_all``; it does not compile
+or package anything.
 """
 
 from __future__ import annotations
@@ -32,12 +32,12 @@ GENERATION_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
 DEFAULT_OUT = Path(__file__).resolve().parent / "artifacts"
 
 
-def _signal_component(name: str, parameter: str, start: float) -> Component:
-    """A ``Signal`` component: one parameter, an input ``u``, an output ``y``."""
+def _scale_component() -> Component:
+    """``Scale``: one ``gain`` parameter, an input ``u``, and an output ``y``."""
     return Component(
-        name=name,
+        name="Scale",
         doc=None,
-        parameters=(Field(parameter, "Real"),),
+        parameters=(Field("gain", "Real"),),
         ports=(
             PortGroup(
                 name="u",
@@ -58,16 +58,16 @@ def _signal_component(name: str, parameter: str, start: float) -> Component:
         ),
         variables=(
             Variable(
-                name=parameter,
+                name="gain",
                 type_name="Real",
                 causality="parameter",
                 variability="fixed",
                 value_reference=0,
                 index=1,
                 description=None,
-                member=parameter,
-                start=start,
-                start_text=str(start),
+                member="gain",
+                start=2.0,
+                start_text="2.0",
             ),
             Variable(
                 name="u",
@@ -96,16 +96,12 @@ def _signal_component(name: str, parameter: str, start: float) -> Component:
 
 
 def demo_reduction() -> Reduction:
-    """Two components that share the ``Signal`` port definition."""
+    """One component interface, exported whole."""
     return Reduction(
-        components=(
-            _signal_component("Offset", "bias", 1.0),
-            _signal_component("Scale", "gain", 2.0),
-        ),
-        identity=ExportIdentity("Root", False),
+        component=_scale_component(),
+        identity=ExportIdentity("Scale"),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
     )
 
 

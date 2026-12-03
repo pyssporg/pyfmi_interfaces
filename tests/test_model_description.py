@@ -27,8 +27,8 @@ GENERATION_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
 BARE_GUID = "01234567-89ab-cdef-0123-456789abcdef"
 BRACED_GUID = "{01234567-89ab-cdef-0123-456789abcdef}"
 
-#: The frozen uuid5 guid of ``Root.Scale`` with no override.
-DEFAULT_GUID = "{1cd5dff9-41fe-5fdf-abd6-fe39bc507661}"
+#: The uuid5-derived guid of ``model_name="Scale"`` with no override.
+DEFAULT_GUID = "{f9f69d93-df75-5021-883a-efac00502b09}"
 
 
 def _variable(
@@ -58,17 +58,16 @@ def _reduction(guid: str | None = None) -> Reduction:
         ),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False, guid),
+        component=component,
+        identity=ExportIdentity("Scale", guid),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
     )
 
 
 def test_default_experiment_is_present_by_default() -> None:
     xml = render_model_description(
-        _reduction(), "Scale", generation_time=GENERATION_TIME
+        _reduction(), generation_time=GENERATION_TIME
     )
 
     assert "<DefaultExperiment" in xml
@@ -83,13 +82,14 @@ def test_default_experiment_is_absent_when_excluded(tmp_path: Path) -> None:
     )
     xml = paths[0].read_text(encoding="utf-8")
 
+    assert paths == [tmp_path / "modelDescription.xml"]
     assert "DefaultExperiment" not in xml
 
 
 @pytest.mark.parametrize("value", [BARE_GUID, BRACED_GUID])
 def test_guid_override_is_written_verbatim(value: str) -> None:
     xml = render_model_description(
-        _reduction(value), "Scale", generation_time=GENERATION_TIME
+        _reduction(value), generation_time=GENERATION_TIME
     )
 
     assert ET.fromstring(xml).attrib["guid"] == value
@@ -97,7 +97,7 @@ def test_guid_override_is_written_verbatim(value: str) -> None:
 
 def test_default_guid_is_unchanged() -> None:
     xml = render_model_description(
-        _reduction(), "Scale", generation_time=GENERATION_TIME
+        _reduction(), generation_time=GENERATION_TIME
     )
 
     assert ET.fromstring(xml).attrib["guid"] == DEFAULT_GUID
@@ -107,7 +107,7 @@ def test_default_guid_is_unchanged() -> None:
 def test_empty_guid_override_is_rejected(value: str) -> None:
     with pytest.raises(ValueError, match="Scale"):
         render_model_description(
-            _reduction(value), "Scale", generation_time=GENERATION_TIME
+            _reduction(value), generation_time=GENERATION_TIME
         )
 
 
@@ -124,8 +124,8 @@ def _passthrough_reduction(**component_kwargs) -> Reduction:
         **component_kwargs,
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False, None),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
 
@@ -153,11 +153,11 @@ def test_unit_and_initial_are_emitted_verbatim() -> None:
         ),
     )
     reduction = Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False, None),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
-    xml = render_model_description(reduction, "Scale", generation_time=GENERATION_TIME)
+    xml = render_model_description(reduction, generation_time=GENERATION_TIME)
     root = ET.fromstring(xml)
 
     variable = root.find("ModelVariables/ScalarVariable")
@@ -206,11 +206,11 @@ def test_enumeration_and_unit_definitions_are_emitted() -> None:
         ),
     )
     reduction = Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False, None),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
-    xml = render_model_description(reduction, "Scale", generation_time=GENERATION_TIME)
+    xml = render_model_description(reduction, generation_time=GENERATION_TIME)
     root = ET.fromstring(xml)
 
     simple_type = root.find("TypeDefinitions/SimpleType")
@@ -251,7 +251,7 @@ def test_enumeration_and_unit_definitions_are_emitted() -> None:
 
 def test_absent_enumeration_and_unit_definitions_add_no_elements() -> None:
     xml = render_model_description(
-        _passthrough_reduction(), "Scale", generation_time=GENERATION_TIME
+        _passthrough_reduction(), generation_time=GENERATION_TIME
     )
     root = ET.fromstring(xml)
 
@@ -272,7 +272,7 @@ def test_capabilities_are_emitted_verbatim() -> None:
             ("canHandleVariableCommunicationStepSize", "true"),
         ),
     )
-    xml = render_model_description(reduction, "Scale", generation_time=GENERATION_TIME)
+    xml = render_model_description(reduction, generation_time=GENERATION_TIME)
     interface = ET.fromstring(xml).find("CoSimulation")
 
     assert interface is not None
@@ -282,7 +282,7 @@ def test_capabilities_are_emitted_verbatim() -> None:
 
 def test_initial_unknowns_override_is_respected() -> None:
     reduction = _passthrough_reduction(initial_unknowns=(1,))
-    xml = render_model_description(reduction, "Scale", generation_time=GENERATION_TIME)
+    xml = render_model_description(reduction, generation_time=GENERATION_TIME)
     root = ET.fromstring(xml)
 
     outputs = [u.attrib["index"] for u in root.findall("ModelStructure/Outputs/Unknown")]
@@ -296,7 +296,7 @@ def test_initial_unknowns_override_is_respected() -> None:
 
 def test_initial_unknowns_none_emits_all_outputs() -> None:
     xml = render_model_description(
-        _passthrough_reduction(), "Scale", generation_time=GENERATION_TIME
+        _passthrough_reduction(), generation_time=GENERATION_TIME
     )
     root = ET.fromstring(xml)
 
@@ -309,12 +309,12 @@ def test_initial_unknowns_none_emits_all_outputs() -> None:
 
 def test_generation_tool_override_is_used() -> None:
     reduction = Reduction(
-        components=_passthrough_reduction().components,
-        identity=ExportIdentity("Root", False, None),
+        component=_passthrough_reduction().component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
         generation_tool="pyfmi_interop",
     )
-    xml = render_model_description(reduction, "Scale", generation_time=GENERATION_TIME)
+    xml = render_model_description(reduction, generation_time=GENERATION_TIME)
 
     assert ET.fromstring(xml).attrib["generationTool"] == "pyfmi_interop"
 
@@ -322,7 +322,6 @@ def test_generation_tool_override_is_used() -> None:
 def test_generation_time_can_be_omitted() -> None:
     xml = render_model_description(
         _passthrough_reduction(),
-        "Scale",
         generation_time=GENERATION_TIME,
         include_generation_time=False,
     )
@@ -335,7 +334,7 @@ def test_generation_time_can_be_omitted() -> None:
 
 def test_defaults_leave_existing_document_unchanged() -> None:
     xml = render_model_description(
-        _passthrough_reduction(), "Scale", generation_time=GENERATION_TIME
+        _passthrough_reduction(), generation_time=GENERATION_TIME
     )
     root = ET.fromstring(xml)
     interface = root.find("CoSimulation")

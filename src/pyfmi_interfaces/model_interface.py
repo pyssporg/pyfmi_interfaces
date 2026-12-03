@@ -5,9 +5,10 @@ canonical ``<stem>.json``. They mirror the JSON schema and import only the
 standard library: importing this module must not import
 :mod:`pyfmi_interfaces.core` or any artifact family.
 
-A :class:`ModelInterface` is the model payload; a :class:`ModelIndex` is built
-once from it and exposes read-only component-qualified lookups. The model is
-immutable, and the index never rescans or copies the interface on access.
+A :class:`ModelInterface` is the payload of the one exported component; a
+:class:`ModelIndex` is built once from it and exposes read-only lookups by
+variable name and value reference. The model is immutable, and the index never
+rescans or copies the interface on access.
 """
 
 from __future__ import annotations
@@ -151,7 +152,7 @@ class InterfacePort:
 
 @dataclass(frozen=True, slots=True)
 class InterfaceVariable:
-    """One FMI scalar variable qualified by its component name.
+    """One FMI scalar variable of the exported component.
 
     ``data_type`` is the FMI primitive; the canonical JSON spells the same value
     as ``data_type``. The ``start`` annotation follows the scalar contract, while
@@ -161,7 +162,6 @@ class InterfaceVariable:
     ``display_unit`` are omitted from the canonical JSON when absent.
     """
 
-    component: str
     name: str
     value_reference: int
     data_type: str
@@ -249,22 +249,6 @@ class InterfaceComponent:
 
 
 @dataclass(frozen=True, slots=True)
-class InterfaceIdentity:
-    """The export identity that names and hashes the components."""
-
-    system: str
-    direct: bool
-    guid: str | None
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "system": self.system,
-            "direct": self.direct,
-            "guid": self.guid,
-        }
-
-
-@dataclass(frozen=True, slots=True)
 class InterfaceExperiment:
     """The export unit's optional default experiment."""
 
@@ -290,12 +274,9 @@ class ModelInterface:
     format_version: int
     name: str
     fmi_version: str
-    root: str | None
-    identity: InterfaceIdentity
     experiment: InterfaceExperiment | None
-    attributes: tuple[InterfaceAttribute, ...]
     generation_tool: str | None
-    components: tuple[InterfaceComponent, ...]
+    component: InterfaceComponent
 
     def to_dict(self) -> dict[str, object]:
         """Return the canonical JSON-compatible mapping of this view."""
@@ -304,14 +285,11 @@ class ModelInterface:
             "format_version": self.format_version,
             "name": self.name,
             "fmi_version": self.fmi_version,
-            "root": self.root,
-            "identity": self.identity.to_dict(),
             "experiment": (
                 None if self.experiment is None else self.experiment.to_dict()
             ),
-            "attributes": [item.to_dict() for item in self.attributes],
             "generation_tool": self.generation_tool,
-            "components": [item.to_dict() for item in self.components],
+            "component": self.component.to_dict(),
         }
 
     @classmethod
@@ -324,18 +302,11 @@ class ModelInterface:
     def from_dict(cls, data: Mapping[str, object]) -> ModelInterface:
         """Build the typed view from a canonical JSON mapping."""
         root = _object(data, "ModelInterface")
-        identity = _identity(
-            _get(root, "identity", "ModelInterface"), "ModelInterface.identity"
-        )
         experiment_data = _get(root, "experiment", "ModelInterface")
         experiment = (
             None
             if experiment_data is None
             else _experiment(experiment_data, "ModelInterface.experiment")
-        )
-        components_data = _array(
-            _get(root, "components", "ModelInterface"),
-            "ModelInterface.components",
         )
         return cls(
             format=_str(_get(root, "format", "ModelInterface"), "format"),
@@ -347,22 +318,14 @@ class ModelInterface:
             fmi_version=_str(
                 _get(root, "fmi_version", "ModelInterface"), "fmi_version"
             ),
-            root=_optional_str(
-                _get(root, "root", "ModelInterface"), "root"
-            ),
-            identity=identity,
             experiment=experiment,
-            attributes=_attributes(
-                _get(root, "attributes", "ModelInterface"),
-                "ModelInterface.attributes",
-            ),
             generation_tool=_optional_str(
                 _get(root, "generation_tool", "ModelInterface"),
                 "generation_tool",
             ),
-            components=tuple(
-                _component(item, f"ModelInterface.components[{index}]")
-                for index, item in enumerate(components_data)
+            component=_component(
+                _get(root, "component", "ModelInterface"),
+                "ModelInterface.component",
             ),
         )
 
@@ -418,12 +381,6 @@ def _number(value: object, owner: str) -> float:
 
 def _optional_number(value: object, owner: str) -> float | None:
     return None if value is None else _number(value, owner)
-
-
-def _bool(value: object, owner: str) -> bool:
-    if not isinstance(value, bool):
-        raise TypeError(f"{owner} must be a boolean; got {type(value).__name__}")
-    return value
 
 
 def _attribute(value: object, owner: str) -> InterfaceAttribute:
@@ -544,12 +501,9 @@ def _port(value: object, owner: str) -> InterfacePort:
     )
 
 
-def _variable(
-    value: object, component: str, owner: str
-) -> InterfaceVariable:
+def _variable(value: object, owner: str) -> InterfaceVariable:
     data = _object(value, owner)
     return InterfaceVariable(
-        component=component,
         name=_str(_get(data, "name", owner), f"{owner}.name"),
         value_reference=_int(
             _get(data, "value_reference", owner), f"{owner}.value_reference"
@@ -608,7 +562,7 @@ def _component(value: object, owner: str) -> InterfaceComponent:
             )
         ),
         variables=tuple(
-            _variable(item, name, f"{owner}.variables[{index}]")
+            _variable(item, f"{owner}.variables[{index}]")
             for index, item in enumerate(
                 _array(_get(data, "variables", owner), f"{owner}.variables")
             )
@@ -638,15 +592,6 @@ def _component(value: object, owner: str) -> InterfaceComponent:
     )
 
 
-def _identity(value: object, owner: str) -> InterfaceIdentity:
-    data = _object(value, owner)
-    return InterfaceIdentity(
-        system=_str(_get(data, "system", owner), f"{owner}.system"),
-        direct=_bool(_get(data, "direct", owner), f"{owner}.direct"),
-        guid=_optional_str(_get(data, "guid", owner), f"{owner}.guid"),
-    )
-
-
 def _experiment(value: object, owner: str) -> InterfaceExperiment:
     data = _object(value, owner)
     return InterfaceExperiment(
@@ -666,66 +611,50 @@ def _experiment(value: object, owner: str) -> InterfaceExperiment:
 
 
 class ModelIndex:
-    """Read-only component-qualified lookups built once from a model."""
+    """Read-only lookups built once from the exported component."""
 
-    __slots__ = ("_by_name", "_by_value_reference", "_by_component")
+    __slots__ = ("_by_name", "_by_value_reference")
 
     def __init__(self, interface: ModelInterface) -> None:
-        by_name: dict[tuple[str, str], InterfaceVariable] = {}
-        by_value_reference: dict[tuple[str, int], InterfaceVariable] = {}
-        by_component: dict[str, InterfaceComponent] = {}
-        for component in interface.components:
-            if component.name in by_component:
+        component = interface.component
+        by_name: dict[str, InterfaceVariable] = {}
+        by_value_reference: dict[int, InterfaceVariable] = {}
+        for variable in component.variables:
+            if variable.name in by_name:
                 raise ValueError(
-                    f"duplicate component name {component.name!r}: component "
-                    "names must be unique across the reduction"
+                    f"duplicate variable name {variable.name!r} in component "
+                    f"{component.name!r}: variable names must be unique"
                 )
-            by_component[component.name] = component
-            for variable in component.variables:
-                name_key = (component.name, variable.name)
-                if name_key in by_name:
-                    raise ValueError(
-                        f"duplicate variable name {variable.name!r} in "
-                        f"component {component.name!r}: variable names must be "
-                        "unique within a component"
-                    )
-                by_name[name_key] = variable
-                reference_key = (component.name, variable.value_reference)
-                if reference_key in by_value_reference:
-                    raise ValueError(
-                        f"duplicate value_reference {variable.value_reference!r} "
-                        f"in component {component.name!r}: value references must "
-                        "be unique within a component"
-                    )
-                by_value_reference[reference_key] = variable
+            by_name[variable.name] = variable
+            if variable.value_reference in by_value_reference:
+                raise ValueError(
+                    f"duplicate value_reference {variable.value_reference!r} "
+                    f"in component {component.name!r}: value references must be "
+                    "unique"
+                )
+            by_value_reference[variable.value_reference] = variable
         self._by_name = MappingProxyType(by_name)
         self._by_value_reference = MappingProxyType(by_value_reference)
-        self._by_component = MappingProxyType(by_component)
 
     @property
-    def by_name(self) -> Mapping[tuple[str, str], InterfaceVariable]:
-        """Variables keyed by ``(component name, variable name)``."""
+    def by_name(self) -> Mapping[str, InterfaceVariable]:
+        """Variables keyed by FMI variable name."""
         return self._by_name
 
     @property
-    def by_value_reference(self) -> Mapping[tuple[str, int], InterfaceVariable]:
-        """Variables keyed by ``(component name, value reference)``."""
+    def by_value_reference(self) -> Mapping[int, InterfaceVariable]:
+        """Variables keyed by FMI value reference."""
         return self._by_value_reference
 
-    @property
-    def by_component(self) -> Mapping[str, InterfaceComponent]:
-        """Components keyed by exported component name."""
-        return self._by_component
-
-    def variable(self, component: str, name: str) -> InterfaceVariable:
-        """Return one variable by component and name."""
-        return self._by_name[(component, name)]
+    def variable(self, name: str) -> InterfaceVariable:
+        """Return one variable by FMI name."""
+        return self._by_name[name]
 
     def variable_by_value_reference(
-        self, component: str, value_reference: int
+        self, value_reference: int
     ) -> InterfaceVariable:
-        """Return one variable by component and FMI value reference."""
-        return self._by_value_reference[(component, value_reference)]
+        """Return one variable by FMI value reference."""
+        return self._by_value_reference[value_reference]
 
 
 __all__ = [
@@ -736,7 +665,6 @@ __all__ = [
     "InterfaceEnumerationItem",
     "InterfaceExperiment",
     "InterfaceField",
-    "InterfaceIdentity",
     "InterfacePort",
     "InterfaceUnitBase",
     "InterfaceUnitDefinition",

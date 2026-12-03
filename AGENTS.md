@@ -30,32 +30,31 @@ to read, not references of last resort.
 ## Repository Focus
 
 `pyfmi_interfaces` is a representation export framework: it takes a caller-built
-interface `Reduction` and exports six peer representations of it through one
-registry — `modelDescription.xml`, C interface headers, a C++17 runtime with a
-five-hook model seam, a Modelica package with a partial-model implementer seam,
-a SysML v2 interface view, and a typed generated Python model interface module.
-`.fmu` packaging stays separate. The `pyfmi` CLI, six generator functions, the registry API
-(`Representation`, `register`, `representations`, `export`, `export_all`), and
-`fmi2_headers` are the public surface.
+component interface `Reduction` and exports five peer representations of it
+through one registry — `modelDescription.xml`, C interface headers, a C++17
+runtime with a five-hook model seam, a Modelica package with a partial-model
+implementer seam, and a typed generated Python model interface module. `.fmu`
+packaging stays separate. The `pyfmi` CLI, five generator functions, the registry
+API (`Representation`, `register`, `representations`, `export`, `export_all`),
+and `fmi2_headers` are the public surface.
 
-- The input is always a `Reduction` the caller constructs; all six
-  representations read that same reduction and are never an input to an
-  exporter.
+- The input is always a `Reduction` the caller constructs and carries exactly one
+  `Component`; all five representations read that same reduction and are never an
+  input to an exporter.
 - FMI XML is owned by `pyssp_standard.standard.fmi2`; this package maps the
   reduction onto it.
-- The `pyfmi_sysml2` import name is a deprecated compatibility shim: it only
-  re-exports this package and retires after the stated window. New code imports
-  `pyfmi_interfaces`.
+- System composition belongs to `pyssp_sysml`; SysML parsing and application
+  belong to `pyfmi_sysml`. This package receives one component and never sees a
+  system or a SysML document.
 - The code is one `core/` package, including `core/representation.py`, plus one
   subpackage per representation family (`c/`, `model_description/`, `modelica/`,
-  `sysml/`, `python/`), the `fmu/` packaging family, and the bundled
-  `fmi2_headers/`. A family imports `core/` or the stable `model_interface`
-  module, and never another family; only the facade and `cli.py` import
-  families. Each family declares a
-  `REPRESENTATIONS` tuple that the facade registers; `fmu/` declares an empty
-  tuple. `sysml/` and `python/` register no CLI command. `model_interface.py` is
-  the stable consumer runtime module; the generated static view imports stdlib
-  and it, never `core`, and loads the sibling canonical JSON.
+  `python/`), the `fmu/` packaging family, and the bundled `fmi2_headers/`. A
+  family imports `core/` or the stable `model_interface` module, and never
+  another family; only the facade and `cli.py` import families. Each family
+  declares a `REPRESENTATIONS` tuple that the facade registers; `fmu/` declares
+  an empty tuple. `python/` registers no CLI command. `model_interface.py` is the
+  stable consumer runtime module; the generated static view imports stdlib and
+  it, never `core`, and loads the sibling canonical JSON.
 - Packaging is upstream: `pyfmi package` delegates to `pyssp_standard`'s `FMU`
   facade, and `fmu/` only binds the command line to it.
 - Current state, contracts, and design rationale live in `docs/breakdown/`; the
@@ -63,11 +62,11 @@ a SysML v2 interface view, and a typed generated Python model interface module.
 
 ## Hard constraints
 
-- **The input is always a `Reduction` the caller constructs.** No module builds
-  or imports a reduction for the caller; SSP emission is not this repository's
-  job. All six representations read that same reduction and are output-only:
-  no parser for modelDescription, C, C++, Modelica, SysML, or Python, never an
-  input to an exporter.
+- **The input is always a `Reduction` the caller constructs and carries exactly
+  one `Component`.** No module builds or imports a reduction for the caller, and
+  system composition or SSP emission is not this repository's job. All five
+  representations read that same reduction and are output-only: no parser for
+  modelDescription, C, C++, Modelica, or Python, never an input to an exporter.
 - **A new representation is one tuple entry; a new family adds one registration
   line.** Add `(name, description, exporter)` to a family's `REPRESENTATIONS`
   tuple; a new family also registers that tuple from the facade, which builds the
@@ -78,8 +77,8 @@ a SysML v2 interface view, and a typed generated Python model interface module.
 - **Every representation is reproducible from the same inputs.** The FMI
   document's clock is a parameter, not an ambient read; a naive datetime is
   refused. The same reduction and clock produce byte-identical files, archive
-  included; the SysML and Python representations carry no clock and are
-  byte-identical for the same reduction.
+  included; the Python representation carries no clock and is byte-identical for
+  the same reduction.
 - **The built representation is the unit under test.** Assertions run against
   the generated file or the packed `.fmu`, not against an intermediate string
   that the writer might not use.

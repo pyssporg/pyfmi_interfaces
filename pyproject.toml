@@ -42,7 +42,7 @@ version = { attr = "pyfmi_interfaces.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["pyfmi_interfaces*", "pyfmi_sysml2*"]
+include = ["pyfmi_interfaces*"]
 
 [tool.ruff]
 # Lint selection is explicit so a ruff upgrade cannot change the gate.

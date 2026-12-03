@@ -2,7 +2,7 @@
 id: INFO-018
 type: info
 title: Non-goals
-summary: Model Exchange, FMI 3.0, non-linux64 platforms, inventing authoring attributes, model physics, a build step, a Modelica FMU wrapper, a representation parser, an authoring tool, placeholder completeness, and generated-surface patching.
+summary: Model Exchange, FMI 3.0, non-linux64 platforms, system composition, SysML parsing or views, inventing authoring attributes, model physics, a build step, a Modelica FMU wrapper, a representation parser, an authoring tool, placeholder completeness, and generated-surface patching.
 date: 2026-12-02
 status: current
 ---
@@ -21,6 +21,8 @@ Each refusal belongs to the implementer, another release, or no one.
 |---|---|
 | FMI Model Exchange and FMI 3.0 | A different backend or release |
 | Binary platforms other than `linux64` | The implementer's build |
+| System composition and multi-component reductions | `pyssp_sysml` |
+| Parsing, applying, or rendering SysML v2 | `pyfmi_sysml` |
 | Inventing arbitrary authoring attributes: units, declared variability or initial policy, and capabilities | The producer that authors them; this package emits producer-supplied values verbatim and never invents them |
 | Model physics: equations, state integration, event handling | The model file (`CP-005`) |
 | Compiling generated sources, emitting a build system, or producing the FMU binary | The implementer's build |

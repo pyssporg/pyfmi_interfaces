@@ -46,11 +46,9 @@ from pyssp_standard.standard.fmi2.model import (
 from pyssp_standard.standard.fmi2.validation import Fmi2ModelDescriptionValidator
 
 from pyfmi_interfaces.core import (
-    Component,
     Experiment,
     Reduction,
     resolve,
-    select_component,
 )
 from pyfmi_interfaces.core.annotations import Annotation, AnnotationError
 from pyfmi_interfaces.core.identity import (
@@ -86,16 +84,15 @@ def default_experiment(
 
 def model_description_document(
     reduction: Reduction,
-    component: Component | str,
     *,
     generation_time: datetime | None = None,
     include_default_experiment: bool = True,
     include_generation_time: bool = True,
 ) -> Fmi2ModelDescriptionDocument:
-    """The FMI 2.0 document for one component, before serialization.
+    """The FMI 2.0 document for the reduction's one component.
 
-    ``reduction`` is the interface model; it already fixes the export root and
-    the array index base. ``include_default_experiment=False``
+    ``reduction`` is the interface model; it carries the one component, its
+    identity, and the array index base. ``include_default_experiment=False``
     omits ``DefaultExperiment`` even when the reduction carries an experiment.
     ``include_generation_time=False`` omits ``generationDateAndTime``.
     ``reduction.generation_tool``, the component ``capabilities``, and each
@@ -103,10 +100,7 @@ def model_description_document(
     emitted verbatim and never invented here.
     """
     reduction = resolve(reduction)
-    if isinstance(component, str):
-        component = select_component(reduction, component)
-    else:
-        component = select_component(reduction, component.name)
+    component = reduction.component
     identity = reduction.identity
     experiment = (
         default_experiment(reduction.experiment)
@@ -126,8 +120,8 @@ def model_description_document(
     return Fmi2ModelDescriptionDocument(
         root=Fmi2ElementInfo(tag="fmiModelDescription"),
         fmi_version=FMI_VERSION,
-        model_name=identity.model_name(component.name),
-        guid=resolve_guid(identity, component.name),
+        model_name=identity.model_name,
+        guid=resolve_guid(identity),
         description=component.doc or None,
         generation_tool=reduction.generation_tool or GENERATION_TOOL,
         generation_date_and_time=(
@@ -194,17 +188,15 @@ def model_description_document(
 
 def render_model_description(
     reduction: Reduction,
-    component: Component | str,
     *,
     generation_time: datetime | None = None,
     include_default_experiment: bool = True,
     include_generation_time: bool = True,
 ) -> str:
-    """Serialize and validate one component's model description."""
+    """Serialize and validate the reduction's model description."""
     reduction = resolve(reduction)
     document = model_description_document(
         reduction,
-        component,
         generation_time=generation_time,
         include_default_experiment=include_default_experiment,
         include_generation_time=include_generation_time,
@@ -218,48 +210,36 @@ def generate_model_description(
     reduction: Reduction,
     output_dir: Path | str,
     *,
-    component: str | None = None,
     generation_time: datetime | None = None,
     include_default_experiment: bool = True,
     include_generation_time: bool = True,
 ) -> list[Path]:
-    """Write ``<output_dir>/<Component>/modelDescription.xml`` per leaf.
+    """Write ``<output_dir>/modelDescription.xml`` for the one component.
 
-    ``reduction`` is the interface model; it already fixes the export root and
-    the array index base. ``component`` narrows the run to one
-    component and fails when it is not exported. ``generation_time`` fixes
-    ``generationDateAndTime``; ``None`` stamps the fixed default epoch
-    (2000-01-01T00:00:00Z), so an un-injected build is byte-reproducible, a
-    naive time is refused. ``include_default_experiment=False`` omits
-    ``DefaultExperiment`` from every written document;
+    ``reduction`` is the interface model; it carries the one component.
+    ``generation_time`` fixes ``generationDateAndTime``; ``None`` stamps the
+    fixed default epoch (2000-01-01T00:00:00Z), so an un-injected build is
+    byte-reproducible, a naive time is refused.
+    ``include_default_experiment=False`` omits ``DefaultExperiment``;
     ``include_generation_time=False`` omits ``generationDateAndTime``.
     """
     if generation_time is not None:
         format_generation_time(generation_time)
 
     reduction = resolve(reduction)
-    selected = list(reduction.components)
-    if component is not None:
-        selected = [select_component(reduction, component)]
+    document = model_description_document(
+        reduction,
+        generation_time=generation_time,
+        include_default_experiment=include_default_experiment,
+        include_generation_time=include_generation_time,
+    )
+    xml = Fmi2ModelDescriptionXmlCodec().serialize(document)
+    Fmi2ModelDescriptionValidator().validate(document, xml)
 
-    root = Path(output_dir)
-    written: list[Path] = []
-    for candidate in selected:
-        document = model_description_document(
-            reduction,
-            candidate,
-            generation_time=generation_time,
-            include_default_experiment=include_default_experiment,
-            include_generation_time=include_generation_time,
-        )
-        xml = Fmi2ModelDescriptionXmlCodec().serialize(document)
-        Fmi2ModelDescriptionValidator().validate(document, xml)
-
-        path = root / candidate.name / "modelDescription.xml"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(xml, encoding="utf-8")
-        written.append(path)
-    return written
+    path = Path(output_dir) / "modelDescription.xml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(xml, encoding="utf-8")
+    return [path]
 
 
 @dataclass

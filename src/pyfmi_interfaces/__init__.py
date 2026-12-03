@@ -18,14 +18,12 @@ The built-in exporters are also public as one function per representation:
 - :func:`generate_modelica` — Modelica connectors and package files
 - :func:`generate_python_model` — a generated Python representation of the
   reduction
-- :func:`generate_sysml` — a simple SysML v2 view of the reduction
-- :func:`select_component` — the exported-component selection rule
 - :func:`fmi2_headers` — the bundled FMI 2.0 standard C headers
 - :class:`Annotation` — a tool id plus a validated verbatim XML payload
 - :class:`ModelDescription` / :class:`ModelDescriptionXmlCodec` — the
   annotation-aware FMI 2.0 document view and its one canonical emitter
 - :class:`ModelInterface` / :class:`ModelIndex` — the stable static interface
-  view and its component-qualified index
+  view and its variable index
 
 Every exporter accepts a :class:`Reduction` and runs from that input alone. The
 ``.fmu`` archive is written by ``pyssp_standard``'s ``FMU`` facade; packaging
@@ -47,7 +45,6 @@ from pyfmi_interfaces.model_interface import (
     InterfaceComponent,
     InterfaceExperiment,
     InterfaceField,
-    InterfaceIdentity,
     InterfacePort,
     InterfaceVariable,
     ModelIndex,
@@ -70,7 +67,6 @@ if TYPE_CHECKING:
         fmi2_headers,
         register,
         representations,
-        select_component,
     )
     from pyfmi_interfaces.model_description import (
         ModelDescription,
@@ -79,7 +75,6 @@ if TYPE_CHECKING:
     )
     from pyfmi_interfaces.modelica import generate_modelica
     from pyfmi_interfaces.python import generate_python_model
-    from pyfmi_interfaces.sysml import generate_sysml
 
 __version__ = "0.6.0"
 
@@ -118,10 +113,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
         "pyfmi_interfaces.python",
         "generate_python_model",
     ),
-    "generate_sysml": ("pyfmi_interfaces.sysml", "generate_sysml"),
     "register": ("pyfmi_interfaces.core", "register"),
     "representations": ("pyfmi_interfaces.core", "representations"),
-    "select_component": ("pyfmi_interfaces.core", "select_component"),
 }
 
 #: Names whose first access must also install the built-in representations.
@@ -148,15 +141,11 @@ def _register_builtin_representations() -> None:
     from pyfmi_interfaces.python import (
         REPRESENTATIONS as PYTHON_REPRESENTATIONS,
     )
-    from pyfmi_interfaces.sysml import (
-        REPRESENTATIONS as SYSML_REPRESENTATIONS,
-    )
 
     declarations = (
         *MODEL_DESCRIPTION_REPRESENTATIONS,
         *C_REPRESENTATIONS,
         *MODELICA_REPRESENTATIONS,
-        *SYSML_REPRESENTATIONS,
         *PYTHON_REPRESENTATIONS,
     )
     for name, description, exporter in declarations:
@@ -194,7 +183,6 @@ __all__ = [
     "InterfaceComponent",
     "InterfaceExperiment",
     "InterfaceField",
-    "InterfaceIdentity",
     "InterfacePort",
     "InterfaceVariable",
     "ModelDescription",
@@ -213,8 +201,6 @@ __all__ = [
     "generate_model_description",
     "generate_modelica",
     "generate_python_model",
-    "generate_sysml",
     "register",
     "representations",
-    "select_component",
 ]

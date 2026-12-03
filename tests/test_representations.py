@@ -1,6 +1,6 @@
 """Contract: one registry dispatches every representation of a reduction.
 
-The registry is the public seam over the six built-in representations and any
+The registry is the public seam over the five built-in representations and any
 extension a caller registers. These tests pin the fixed order, the
 ``export``/``export_all`` dispatch rules, option forwarding, extension
 registration, and the validation that prevents partial output.
@@ -39,7 +39,6 @@ BUILTIN_NAMES = [
     "c",
     "runtime",
     "modelica",
-    "sysml",
     "python",
 ]
 
@@ -105,33 +104,24 @@ def _reduction() -> Reduction:
         ),
     )
     return Reduction(
-        components=(component,),
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
-    )
-
-
-def _duplicate_component_reduction() -> Reduction:
-    component = _reduction().components[0]
-    return replace(
-        _reduction(),
-        components=(component, replace(component, doc="Duplicate.")),
     )
 
 
 def _duplicate_variable_reduction() -> Reduction:
-    component = _reduction().components[0]
+    component = _reduction().component
     variables = (*component.variables, replace(component.variables[0], index=99))
     return replace(
         _reduction(),
-        components=(replace(component, variables=variables),),
+        component=replace(component, variables=variables),
     )
 
 
 def _duplicate_value_reference_reduction() -> Reduction:
-    component = _reduction().components[0]
+    component = _reduction().component
     variables = (
         component.variables[0],
         replace(component.variables[1], value_reference=0),
@@ -139,20 +129,20 @@ def _duplicate_value_reference_reduction() -> Reduction:
     )
     return replace(
         _reduction(),
-        components=(replace(component, variables=variables),),
+        component=replace(component, variables=variables),
     )
 
 
 def _unresolved_reduction() -> Reduction:
     """The standard reduction with every value reference and index cleared."""
-    component = _reduction().components[0]
+    component = _reduction().component
     variables = tuple(
         replace(variable, value_reference=None, index=None)
         for variable in component.variables
     )
     return replace(
         _reduction(),
-        components=(replace(component, variables=variables),),
+        component=replace(component, variables=variables),
     )
 
 
@@ -169,10 +159,13 @@ def test_every_representation_has_a_non_empty_unique_name_and_description():
 
 
 def test_export_writes_the_named_representation(tmp_path: Path):
-    written = export(_reduction(), tmp_path, representation="sysml")
+    written = export(_reduction(), tmp_path, representation="c")
 
-    assert written == [tmp_path / "Demo.sysml"]
-    assert written[0].is_file()
+    assert written == [
+        tmp_path / "Demo_InterfaceCommon.h",
+        tmp_path / "Demo_Scale.h",
+    ]
+    assert all(path.is_file() for path in written)
 
 
 def test_export_forwards_options_to_the_exporter(tmp_path: Path):
@@ -192,11 +185,10 @@ def test_export_all_writes_every_builtin_into_its_own_directory(tmp_path: Path):
 
     assert list(written) == BUILTIN_NAMES
     expected = {
-        "model-description": "model-description/Scale/modelDescription.xml",
+        "model-description": "model-description/modelDescription.xml",
         "c": "c/Demo_InterfaceCommon.h",
         "runtime": "runtime/Demo_Scale_fmi.cpp",
         "modelica": "modelica/GeneratedInterfaces/package.mo",
-        "sysml": "sysml/Demo.sysml",
         "python": ["python/Demo.py", "python/Demo.json"],
     }
     for name, relatives in expected.items():
@@ -209,24 +201,26 @@ def test_export_all_writes_every_builtin_into_its_own_directory(tmp_path: Path):
 
 
 def test_export_all_accepts_a_bare_name(tmp_path: Path):
-    written = export_all(_reduction(), tmp_path, names="sysml")
+    written = export_all(_reduction(), tmp_path, names="c")
 
-    assert list(written) == ["sysml"]
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["sysml"]
-    assert written["sysml"] == [tmp_path / "sysml" / "Demo.sysml"]
+    assert list(written) == ["c"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["c"]
+    assert written["c"] == [
+        tmp_path / "c" / "Demo_InterfaceCommon.h",
+        tmp_path / "c" / "Demo_Scale.h",
+    ]
 
 
 def test_export_all_validates_every_name_before_writing(tmp_path: Path):
     with pytest.raises(ValueError):
-        export_all(_reduction(), tmp_path, names=["sysml", "nope"])
+        export_all(_reduction(), tmp_path, names=["c", "nope"])
 
-    assert not (tmp_path / "sysml").exists()
+    assert not (tmp_path / "c").exists()
 
 
 @pytest.mark.parametrize(
     ("make_reduction", "message"),
     [
-        (_duplicate_component_reduction, r"duplicate component name 'Scale'"),
         (
             _duplicate_variable_reduction,
             r"duplicate variable name 'gain' in component 'Scale'",
@@ -236,7 +230,7 @@ def test_export_all_validates_every_name_before_writing(tmp_path: Path):
             r"duplicate value_reference 0 in component 'Scale'",
         ),
     ],
-    ids=["component", "variable", "value-reference"],
+    ids=["variable", "value-reference"],
 )
 def test_export_refuses_an_ambiguous_reduction_before_writing(
     tmp_path: Path,
@@ -244,7 +238,7 @@ def test_export_refuses_an_ambiguous_reduction_before_writing(
     message: str,
 ):
     with pytest.raises(ValueError, match=message):
-        export(make_reduction(), tmp_path, representation="sysml")
+        export(make_reduction(), tmp_path, representation="c")
 
     assert list(tmp_path.iterdir()) == []
 
@@ -252,7 +246,6 @@ def test_export_refuses_an_ambiguous_reduction_before_writing(
 @pytest.mark.parametrize(
     ("make_reduction", "message"),
     [
-        (_duplicate_component_reduction, r"duplicate component name 'Scale'"),
         (
             _duplicate_variable_reduction,
             r"duplicate variable name 'gain' in component 'Scale'",
@@ -262,7 +255,7 @@ def test_export_refuses_an_ambiguous_reduction_before_writing(
             r"duplicate value_reference 0 in component 'Scale'",
         ),
     ],
-    ids=["component", "variable", "value-reference"],
+    ids=["variable", "value-reference"],
 )
 def test_export_all_refuses_an_ambiguous_reduction_before_writing(
     tmp_path: Path,
@@ -270,17 +263,26 @@ def test_export_all_refuses_an_ambiguous_reduction_before_writing(
     message: str,
 ):
     with pytest.raises(ValueError, match=message):
-        export_all(make_reduction(), tmp_path, names="sysml")
+        export_all(make_reduction(), tmp_path, names="c")
 
     assert list(tmp_path.iterdir()) == []
 
 
 def test_a_unique_reduction_still_exports_through_both_seams(tmp_path: Path):
-    single = export(_reduction(), tmp_path / "one", representation="sysml")
-    everything = export_all(_reduction(), tmp_path / "all", names="sysml")
+    single = export(_reduction(), tmp_path / "one", representation="c")
+    everything = export_all(_reduction(), tmp_path / "all", names="c")
 
-    assert single == [tmp_path / "one" / "Demo.sysml"]
-    assert everything == {"sysml": [tmp_path / "all" / "sysml" / "Demo.sysml"]}
+    expected = [
+        tmp_path / "one" / "Demo_InterfaceCommon.h",
+        tmp_path / "one" / "Demo_Scale.h",
+    ]
+    assert single == expected
+    assert everything == {
+        "c": [
+            tmp_path / "all" / "c" / "Demo_InterfaceCommon.h",
+            tmp_path / "all" / "c" / "Demo_Scale.h",
+        ]
+    }
 
 
 def test_export_rejects_an_unknown_representation(tmp_path: Path):
@@ -289,7 +291,7 @@ def test_export_rejects_an_unknown_representation(tmp_path: Path):
 
     message = str(excinfo.value)
     assert "nope" in message
-    assert "sysml" in message
+    assert "model-description" in message
 
 
 def test_a_custom_representation_can_be_registered(
@@ -313,7 +315,7 @@ def test_a_custom_representation_can_be_registered(
 
 
 def _assert_resolved(reduction: Reduction) -> None:
-    variables = reduction.components[0].variables
+    variables = reduction.component.variables
     assert [variable.value_reference for variable in variables] == [0, 1, 2]
     assert [variable.index for variable in variables] == [1, 2, 3]
     assert all(variable.value_reference is not None for variable in variables)
@@ -359,10 +361,10 @@ def test_export_all_resolves_none_value_references_before_the_exporter(
 
 def test_register_rejects_a_duplicate_name():
     duplicate = Representation(
-        "sysml", "duplicate", lambda reduction, output_dir: []
+        "c", "duplicate", lambda reduction, output_dir: []
     )
 
-    with pytest.raises(ValueError, match="sysml"):
+    with pytest.raises(ValueError, match="'c'"):
         register(duplicate)
 
 

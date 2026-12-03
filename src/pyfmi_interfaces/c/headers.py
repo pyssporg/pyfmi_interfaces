@@ -1,9 +1,8 @@
-"""C interface headers for the FMI components of an exported component set.
+"""C interface headers for one exported component.
 
-One pair of files is written per exported component set: a common header with
-the port payload structs and the value-reference mapping type, and one header
-per component with its FMI guid macro, its value-reference enum and its C++
-instance helper.
+One pair of files is written for the component: a common header with the port
+payload structs and the value-reference mapping type, and one component header
+with its FMI guid macro, its value-reference enum and its C++ instance helper.
 
 The common header is valid C11 and C++17. A String payload field switches
 storage by language: ``std::string`` under ``__cplusplus`` because the runtime
@@ -14,7 +13,6 @@ mapping to be laid out together.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 
 from pyfmi_interfaces.core import (
@@ -27,7 +25,7 @@ from pyfmi_interfaces.core import (
     resolve,
     sanitize_identifier,
 )
-from pyfmi_interfaces.core.identity import component_guid
+from pyfmi_interfaces.core.identity import model_guid
 
 #: Default for a member whose declaration carries no authored start value.
 IMPLICIT_DEFAULT = "{}"
@@ -76,24 +74,14 @@ def common_header_name(package: str) -> str:
     return f"{package}_InterfaceCommon.h"
 
 
-def header_stem(package: str, component: str, *, direct: bool = False) -> str:
-    """The ``<package>_<component>`` stem the C symbols are built from.
-
-    A direct FMU model is named after its package, so repeating that name
-    would yield ``Generator_Generator`` for the only component in the build.
-    Only the direct case collapses the shared name; a container keeps the full
-    stem, even when its component happens to share the package name.
-    """
-    if direct and package == component:
-        return component
+def header_stem(package: str, component: str) -> str:
+    """The ``<package>_<component>`` stem the C symbols are built from."""
     return f"{package}_{component}"
 
 
-def component_header_name(
-    package: str, component: str, *, direct: bool = False
-) -> str:
+def component_header_name(package: str, component: str) -> str:
     """File name of one component header."""
-    return f"{header_stem(package, component, direct=direct)}.h"
+    return f"{header_stem(package, component)}.h"
 
 
 def _data_type_tag(package: str, type_name: str) -> str:
@@ -169,11 +157,11 @@ def _parameter_member(component: Component, field: Field) -> str:
     return f"  {storage} {name}[{field.array}] = {{{values}}};"
 
 
-def interface_common_header(package: str, components: Sequence[Component]) -> str:
+def interface_common_header(package: str, component: Component) -> str:
     """Text of ``<Pkg>_InterfaceCommon.h``.
 
-    Port definitions appear in first-use order: components are already sorted
-    by name, and each component lists its ports in declaration order.
+    Port definitions appear in first-use order; a component lists its ports in
+    declaration order.
     """
     upper = sanitize_identifier(package)
     guard = f"{upper}_INTERFACECOMMON_H"
@@ -190,23 +178,21 @@ def interface_common_header(package: str, components: Sequence[Component]) -> st
     ]
     if any(
         field.type_name == "String"
-        for component in components
         for port in component.ports
         for field in port.fields
     ):
         lines.extend(["#ifdef __cplusplus", "#include <string>", "#endif", ""])
 
     seen: set[str] = set()
-    for component in components:
-        for port in component.ports:
-            if port.definition in seen:
-                continue
-            seen.add(port.definition)
-            lines.append(f"typedef struct {package}_{port.definition} {{")
-            for field in port.fields:
-                lines.extend(_field_declaration(field))
-            lines.append(f"}} {package}_{port.definition};")
-            lines.append("")
+    for port in component.ports:
+        if port.definition in seen:
+            continue
+        seen.add(port.definition)
+        lines.append(f"typedef struct {package}_{port.definition} {{")
+        for field in port.fields:
+            lines.extend(_field_declaration(field))
+        lines.append(f"}} {package}_{port.definition};")
+        lines.append("")
 
     data_types = [
         f"  {upper}_DATA_NONE = 0,",
@@ -215,13 +201,9 @@ def interface_common_header(package: str, components: Sequence[Component]) -> st
         f"  {upper}_DATA_BOOLEAN = 3,",
         f"  {upper}_DATA_STRING = 4,",
     ]
-    if any(
-        component.enumerations
-        or any(
-            variable.type_name == "Enumeration"
-            for variable in component.variables
-        )
-        for component in components
+    if component.enumerations or any(
+        variable.type_name == "Enumeration"
+        for variable in component.variables
     ):
         data_types.append(f"  {upper}_DATA_ENUMERATION = 5,")
     lines.extend(
@@ -247,35 +229,22 @@ def component_header(
     package: str,
     component: Component,
     *,
-    direct: bool = False,
-    system: str | None = None,
+    model_name: str,
     guid: str | None = None,
 ) -> str:
     """Text of the component header (no trailing newline).
 
-    ``system`` names the export root that scopes the ``*_GUID`` macro, so the
-    macro matches the guid ``generate_model_description`` writes for the same
-    component. A direct FMU model (``direct=True``) needs none, because its
-    guid key has no container level; without a system the macro falls back to
-    the component name, which is exact for direct models only. A non-``None``
-    ``guid`` replaces the derived value verbatim.
+    ``model_name`` is the FMI ``modelName`` from the reduction's identity, so
+    the ``*_GUID`` macro uses the same key as ``generate_model_description``.
+    A non-``None`` ``guid`` replaces the derived value verbatim.
     """
-    stem = header_stem(package, component.name, direct=direct)
+    stem = header_stem(package, component.name)
     upper = sanitize_identifier(package)
     upper_stem = sanitize_identifier(stem)
     guard = f"{upper_stem}_H"
     instance = f"{stem}_Instance"
-    label = (
-        package
-        if direct and package == component.name
-        else f"{package}.{component.name}"
-    )
-    header_guid = component_guid(
-        system or component.name,
-        component.name,
-        direct=direct,
-        guid=guid,
-    )
+    label = model_name
+    header_guid = model_guid(model_name, guid=guid)
     lines = [
         f"#ifndef {guard}",
         f"#define {guard}",
@@ -397,38 +366,22 @@ def generate_c_headers(
     reduction: Reduction,
     output_dir: str | Path,
     *,
-    component: str | None = None,
     prefix: str | None = None,
 ) -> list[Path]:
     """Write the C interface headers of ``reduction`` into ``output_dir``.
 
-    ``reduction`` is the interface model; it already fixes the export root and
-    the array index base. ``prefix`` defaults to the package
-    name and decides the file names and the C type names. The returned list
-    starts with the common header, followed by one component header per
-    exported component. Each component header carries a
-    ``<PREFIX>_<COMPONENT>_GUID`` macro with the same guid the
-    modelDescription generator writes for that component, including a
-    caller-supplied ``reduction.identity.guid``. A direct FMU model
-    whose definition names the package uses that name once. ``component``
-    restricts the output to one exported component while the common header
-    still carries the payload types that component uses.
+    ``reduction`` is the interface model of the one component; it already fixes
+    the array index base. ``prefix`` defaults to the package name and decides
+    the file names and the C type names. The returned list starts with the
+    common header, followed by the component header. The component header
+    carries a ``<PREFIX>_<COMPONENT>_GUID`` macro with the same guid the
+    modelDescription generator writes, including a caller-supplied
+    ``reduction.identity.guid``.
     """
     reduction = resolve(reduction)
     package = prefix or reduction.package
-    exported = list(reduction.components)
-    if component is not None:
-        selected = [item for item in exported if item.name == component]
-        if not selected:
-            available = ", ".join(item.name for item in exported)
-            raise KeyError(
-                f"No exported component named {component!r}; "
-                f"choose from: {available}"
-            )
-        exported = selected
-    direct = reduction.identity.direct
-    system = reduction.identity.system
-    guid = reduction.identity.guid
+    component = reduction.component
+    identity = reduction.identity
 
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -437,20 +390,20 @@ def generate_c_headers(
 
     common_path = directory / common_header_name(package)
     common_path.write_text(
-        interface_common_header(package, exported), encoding="utf-8"
+        interface_common_header(package, component), encoding="utf-8"
     )
     written.append(common_path)
 
-    for item in exported:
-        path = directory / component_header_name(
-            package, item.name, direct=direct
-        )
-        path.write_text(
-            component_header(
-                package, item, direct=direct, system=system, guid=guid
-            ),
-            encoding="utf-8",
-        )
-        written.append(path)
+    path = directory / component_header_name(package, component.name)
+    path.write_text(
+        component_header(
+            package,
+            component,
+            model_name=identity.model_name,
+            guid=identity.guid,
+        ),
+        encoding="utf-8",
+    )
+    written.append(path)
 
     return written

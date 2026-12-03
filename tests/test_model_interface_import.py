@@ -55,8 +55,8 @@ def test_generated_view_imports_without_core() -> None:
         assert type(module.MODEL_INDEX).__name__ == "ModelIndex"
         assert module.model_interface() is module.MODEL_INTERFACE
         assert module.model_index() is module.MODEL_INDEX
-        assert module.MODEL_INDEX.variable("Offset", "u") is (
-            module.MODEL_INDEX.by_value_reference[("Offset", 1)]
+        assert module.MODEL_INDEX.variable("u") is (
+            module.MODEL_INDEX.by_value_reference[1]
         )
         data = json.loads(
             open({str(JSON_ARTIFACT)!r}, encoding="utf-8").read()

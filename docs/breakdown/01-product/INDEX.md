@@ -9,10 +9,10 @@ summary: Use cases, requirements, and the promised representations a consumer re
 
 <!-- pb:index:start -->
 <!-- GENERATED FILE — do not edit. Regenerate with `pb registers`. -->
-- **CP-001** [Representation contract](artifact-contract.md) — Six peer representations share one caller-built reduction as their only model input; .fmu packaging is separate and delegates its archive.
+- **CP-001** [Representation contract](artifact-contract.md) — Five peer representations share one caller-built reduction as their only model input; .fmu packaging is separate and delegates its archive.
 - **CP-002** [Variable model](variable-model.md) — The caller's reduction fixes one variable set, and every representation presents the same names, types, causality, starts, and value references, including producer-supplied enums and units; regeneration cannot add, drop, or rename a variable.
-- **CP-003** [Errors and refusals](errors-and-refusals.md) — Generation fails with a named refusal for an unexported component where selection is supported, invalid SysML input, an ambiguous static view or JSON-unsafe value, an unknown representation name, a naive clock, or invalid packaging input.
+- **CP-003** [Errors and refusals](errors-and-refusals.md) — Generation fails with a named refusal for an ambiguous static view or JSON-unsafe value, an unknown representation name, a naive clock, or invalid packaging input.
 - **CP-005** [Generated FMI plumbing, implementer-supplied model](generated-fmi-plumbing-implementer-supplied-model.md) — The runtime implements the FMI 2.0 CoSimulation entry points from the variable set; equations and event logic stay in a model file the generator creates once.
-- **CP-006** [Representation rationale](representation-rationale.md) — Each built-in representation serves a different consumer environment, so the six are distinct deliverables rather than format variants of one artifact.
+- **CP-006** [Representation rationale](representation-rationale.md) — Each built-in representation serves a different consumer environment, so the five are distinct deliverables rather than format variants of one artifact.
 - [Use cases](use-cases/INDEX.md) — The actor-visible scenarios a consumer of the generated representations relies on.
 <!-- pb:index:end -->

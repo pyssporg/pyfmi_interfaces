@@ -154,13 +154,12 @@ def _changed_component(name: str) -> Component:
     )
 
 
-def _reduction(*components: Component) -> Reduction:
+def _reduction(component: Component) -> Reduction:
     return Reduction(
-        components=components,
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
     )
 
 
@@ -327,37 +326,3 @@ def test_regeneration_replaces_generated_files_whole(tmp_path: Path) -> None:
         assert actual == (fresh_mo / "GeneratedInterfaces" / path.name).read_text(
             encoding="utf-8"
         )
-
-
-def test_removed_component_leaves_stale_artifacts(tmp_path: Path) -> None:
-    """Current behaviour, a known gap: files for a removed component are kept."""
-    both = _reduction(_component("Offset"), _component("Scale"))
-    only_scale = _reduction(_component("Scale"))
-
-    c_output = tmp_path / "c"
-    mo_output = tmp_path / "mo"
-    generate_c_runtime(both, c_output)
-    generate_modelica(both, mo_output)
-
-    generate_c_runtime(only_scale, c_output)
-    generate_modelica(only_scale, mo_output)
-
-    for name in (
-        "Demo_Offset.h",
-        "Demo_Offset_fmi.cpp",
-        "Demo_Offset_hooks.h",
-        "Demo_Offset_model.cpp",
-    ):
-        assert (c_output / name).is_file(), (
-            f"{name} should still exist: removal is a known stale-file gap"
-        )
-
-    package = mo_output / "GeneratedInterfaces"
-    for name in ("Offset.mo", "Offset_Interface.mo"):
-        assert (package / name).is_file(), (
-            f"{name} should still exist: removal is a known stale-file gap"
-        )
-
-    order = (package / "package.order").read_text(encoding="utf-8")
-    assert "Offset" not in order
-    assert "Scale" in order

@@ -62,7 +62,6 @@ EXPECTED_PUBLIC = frozenset(
         "InterfaceComponent",
         "InterfaceExperiment",
         "InterfaceField",
-        "InterfaceIdentity",
         "InterfacePort",
         "InterfaceVariable",
         "ModelDescription",
@@ -81,10 +80,8 @@ EXPECTED_PUBLIC = frozenset(
         "generate_model_description",
         "generate_modelica",
         "generate_python_model",
-        "generate_sysml",
         "register",
         "representations",
-        "select_component",
     }
 )
 

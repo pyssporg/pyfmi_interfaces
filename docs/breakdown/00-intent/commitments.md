@@ -2,7 +2,7 @@
 id: INFO-017
 type: info
 title: Commitments
-summary: One source of truth, outputs never inputs, reproducible output, generated plumbing not model behaviour, and no build step with packaging delegated upstream.
+summary: One component as the single source of truth, outputs never inputs, reproducible output, generated plumbing not model behaviour, and no build step with packaging delegated upstream.
 date: 2026-12-02
 status: current
 ---
@@ -17,8 +17,9 @@ A reviewer checking a change against the project's binding principles uses this 
 
 Five principles bind every change; breaking one needs a vision edit.
 
-- **One source of truth.** Every representation comes from the one interface
-  model the caller builds; the package never derives a second model.
+- **One source of truth.** Every representation comes from the one component
+  interface the caller builds; the package never derives a second model and never
+  composes a system.
 - **Outputs, never inputs.** Representations are generated, never read back as
   an exporter input.
 - **Reproducible output.** The same interface model and the same injected clock

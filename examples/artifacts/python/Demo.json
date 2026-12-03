@@ -3,210 +3,106 @@
   "format_version": 2,
   "name": "Demo",
   "fmi_version": "2.0",
-  "root": "Root",
-  "identity": {
-    "system": "Root",
-    "direct": false,
-    "guid": null
-  },
   "experiment": {
     "start_time": 0.0,
     "stop_time": 1.0,
     "tolerance": null,
     "step_size": 0.1
   },
-  "attributes": [],
   "generation_tool": null,
-  "components": [
-    {
-      "name": "Offset",
-      "model_name": "Root.Offset",
-      "guid": "{d98ec1b0-dca6-5ac2-8ce2-e7802b4d545a}",
-      "doc": null,
-      "parameters": [
-        {
-          "name": "bias",
-          "type_name": "Real",
-          "array": null,
-          "base_index": 0
-        }
-      ],
-      "ports": [
-        {
-          "name": "u",
-          "definition": "Signal",
-          "direction": "in",
-          "causality": "input",
-          "doc": null,
-          "attributes": [],
-          "fields": [
-            {
-              "name": "value",
-              "type_name": "Real",
-              "array": null,
-              "base_index": 0
-            }
-          ]
-        },
-        {
-          "name": "y",
-          "definition": "Signal",
-          "direction": "out",
-          "causality": "output",
-          "doc": null,
-          "attributes": [],
-          "fields": [
-            {
-              "name": "value",
-              "type_name": "Real",
-              "array": null,
-              "base_index": 0
-            }
-          ]
-        }
-      ],
-      "variables": [
-        {
-          "name": "bias",
-          "data_type": "Real",
-          "causality": "parameter",
-          "variability": "fixed",
-          "value_reference": 0,
-          "index": 1,
-          "description": null,
-          "member": "bias",
-          "start": 1.0,
-          "start_text": "1.0",
-          "unit": null,
-          "initial": null
-        },
-        {
-          "name": "u",
-          "data_type": "Real",
-          "causality": "input",
-          "variability": null,
-          "value_reference": 1,
-          "index": 2,
-          "description": null,
-          "member": "u.value",
-          "start": 0.0,
-          "start_text": "0",
-          "unit": null,
-          "initial": null
-        },
-        {
-          "name": "y",
-          "data_type": "Real",
-          "causality": "output",
-          "variability": null,
-          "value_reference": 2,
-          "index": 3,
-          "description": null,
-          "member": "y.value",
-          "start": null,
-          "start_text": null,
-          "unit": null,
-          "initial": null
-        }
-      ],
-      "attributes": [],
-      "capabilities": [],
-      "initial_unknowns": null
-    },
-    {
-      "name": "Scale",
-      "model_name": "Root.Scale",
-      "guid": "{1cd5dff9-41fe-5fdf-abd6-fe39bc507661}",
-      "doc": null,
-      "parameters": [
-        {
-          "name": "gain",
-          "type_name": "Real",
-          "array": null,
-          "base_index": 0
-        }
-      ],
-      "ports": [
-        {
-          "name": "u",
-          "definition": "Signal",
-          "direction": "in",
-          "causality": "input",
-          "doc": null,
-          "attributes": [],
-          "fields": [
-            {
-              "name": "value",
-              "type_name": "Real",
-              "array": null,
-              "base_index": 0
-            }
-          ]
-        },
-        {
-          "name": "y",
-          "definition": "Signal",
-          "direction": "out",
-          "causality": "output",
-          "doc": null,
-          "attributes": [],
-          "fields": [
-            {
-              "name": "value",
-              "type_name": "Real",
-              "array": null,
-              "base_index": 0
-            }
-          ]
-        }
-      ],
-      "variables": [
-        {
-          "name": "gain",
-          "data_type": "Real",
-          "causality": "parameter",
-          "variability": "fixed",
-          "value_reference": 0,
-          "index": 1,
-          "description": null,
-          "member": "gain",
-          "start": 2.0,
-          "start_text": "2.0",
-          "unit": null,
-          "initial": null
-        },
-        {
-          "name": "u",
-          "data_type": "Real",
-          "causality": "input",
-          "variability": null,
-          "value_reference": 1,
-          "index": 2,
-          "description": null,
-          "member": "u.value",
-          "start": 0.0,
-          "start_text": "0",
-          "unit": null,
-          "initial": null
-        },
-        {
-          "name": "y",
-          "data_type": "Real",
-          "causality": "output",
-          "variability": null,
-          "value_reference": 2,
-          "index": 3,
-          "description": null,
-          "member": "y.value",
-          "start": null,
-          "start_text": null,
-          "unit": null,
-          "initial": null
-        }
-      ],
-      "attributes": [],
-      "capabilities": [],
-      "initial_unknowns": null
-    }
-  ]
+  "component": {
+    "name": "Scale",
+    "model_name": "Scale",
+    "guid": "{f9f69d93-df75-5021-883a-efac00502b09}",
+    "doc": null,
+    "parameters": [
+      {
+        "name": "gain",
+        "type_name": "Real",
+        "array": null,
+        "base_index": 0
+      }
+    ],
+    "ports": [
+      {
+        "name": "u",
+        "definition": "Signal",
+        "direction": "in",
+        "causality": "input",
+        "doc": null,
+        "attributes": [],
+        "fields": [
+          {
+            "name": "value",
+            "type_name": "Real",
+            "array": null,
+            "base_index": 0
+          }
+        ]
+      },
+      {
+        "name": "y",
+        "definition": "Signal",
+        "direction": "out",
+        "causality": "output",
+        "doc": null,
+        "attributes": [],
+        "fields": [
+          {
+            "name": "value",
+            "type_name": "Real",
+            "array": null,
+            "base_index": 0
+          }
+        ]
+      }
+    ],
+    "variables": [
+      {
+        "name": "gain",
+        "data_type": "Real",
+        "causality": "parameter",
+        "variability": "fixed",
+        "value_reference": 0,
+        "index": 1,
+        "description": null,
+        "member": "gain",
+        "start": 2.0,
+        "start_text": "2.0",
+        "unit": null,
+        "initial": null
+      },
+      {
+        "name": "u",
+        "data_type": "Real",
+        "causality": "input",
+        "variability": null,
+        "value_reference": 1,
+        "index": 2,
+        "description": null,
+        "member": "u.value",
+        "start": 0.0,
+        "start_text": "0",
+        "unit": null,
+        "initial": null
+      },
+      {
+        "name": "y",
+        "data_type": "Real",
+        "causality": "output",
+        "variability": null,
+        "value_reference": 2,
+        "index": 3,
+        "description": null,
+        "member": "y.value",
+        "start": null,
+        "start_text": null,
+        "unit": null,
+        "initial": null
+      }
+    ],
+    "attributes": [],
+    "capabilities": [],
+    "initial_unknowns": null
+  }
 }

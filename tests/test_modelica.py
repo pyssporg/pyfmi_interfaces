@@ -96,13 +96,12 @@ def _component(
     )
 
 
-def _reduction(*components: Component) -> Reduction:
+def _reduction(component: Component) -> Reduction:
     return Reduction(
-        components=components,
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Root"),
         package="Demo",
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
-        root="Root",
     )
 
 
@@ -185,24 +184,43 @@ def test_non_default_within_loads_from_the_top_of_the_hierarchy(
     )
 
 
+def _conflicting_component() -> Component:
+    """One component whose two ports reuse a definition with different fields."""
+    return Component(
+        name="Conflict",
+        doc=None,
+        parameters=(),
+        ports=(
+            PortGroup(
+                name="u",
+                definition="Signal",
+                direction="in",
+                causality="input",
+                fields=(Field("value", "Real"),),
+                doc=None,
+            ),
+            PortGroup(
+                name="y",
+                definition="Signal",
+                direction="out",
+                causality="output",
+                fields=(
+                    Field("value", "Real"),
+                    Field("extra", "Integer"),
+                ),
+                doc=None,
+            ),
+        ),
+        variables=(),
+    )
+
+
 def test_conflicting_port_definitions_raise_value_error(
     tmp_path: Path,
 ) -> None:
     """Drift caught: one definition is emitted with two disagreeing field sets."""
     with pytest.raises(ValueError, match="Signal"):
-        generate_modelica(
-            _reduction(
-                _component("First"),
-                _component(
-                    "Second",
-                    port_fields=(
-                        Field("value", "Real"),
-                        Field("extra", "Integer"),
-                    ),
-                ),
-            ),
-            tmp_path,
-        )
+        generate_modelica(_reduction(_conflicting_component()), tmp_path)
 
     assert not list(tmp_path.iterdir())
 
@@ -220,37 +238,25 @@ def test_conflicting_port_definitions_raise_even_under_python_o(
                 "from pyfmi_interfaces import generate_modelica",
                 "from pyfmi_interfaces.core.model import (",
                 "    Component, Experiment, ExportIdentity, Field, PortGroup,",
-                "    Reduction, Variable,",
+                "    Reduction,",
                 ")",
                 "",
-                "def component(name, fields):",
-                "    return Component(",
-                "        name=name, doc=None,",
-                "        parameters=(Field('gain', 'Real'),),",
-                "        ports=(",
-                "            PortGroup('u', 'Signal', 'in', 'input', fields, None),",
-                "            PortGroup('y', 'Signal', 'out', 'output', fields, None),",
-                "        ),",
-                "        variables=(",
-                "            Variable('gain', 'Real', 'parameter', 'fixed', 0, 1,",
-                "                     None, 'gain', 2.0, '2.0'),",
-                "            Variable('u', 'Real', 'input', None, 1, 2, None,",
-                "                     'u.value', 0.0, '0'),",
-                "            Variable('y', 'Real', 'output', None, 2, 3, None,",
-                "                     'y.value'),",
-                "        ),",
-                "    )",
-                "",
-                "reduction = Reduction(",
-                "    components=(",
-                "        component('First', (Field('value', 'Real'),)),",
-                "        component('Second', (Field('value', 'Real'),",
-                "                             Field('extra', 'Integer'))),",
+                "component = Component(",
+                "    name='Conflict', doc=None, parameters=(),",
+                "    ports=(",
+                "        PortGroup('u', 'Signal', 'in', 'input',",
+                "                 (Field('value', 'Real'),), None),",
+                "        PortGroup('y', 'Signal', 'out', 'output',",
+                "                 (Field('value', 'Real'),",
+                "                  Field('extra', 'Integer')), None),",
                 "    ),",
-                "    identity=ExportIdentity('Root', False),",
+                "    variables=(),",
+                ")",
+                "reduction = Reduction(",
+                "    component=component,",
+                "    identity=ExportIdentity('Root'),",
                 "    package='Demo',",
                 "    experiment=Experiment(0.0, 1.0, 0.1),",
-                "    root='Root',",
                 ")",
                 "try:",
                 "    generate_modelica(reduction, Path(sys.argv[1]))",

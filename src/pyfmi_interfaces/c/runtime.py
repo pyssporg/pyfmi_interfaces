@@ -92,10 +92,8 @@ def model_source_name(stem: str) -> str:
     return f"{stem}_model.cpp"
 
 
-def _label(package: str, component: Component, *, direct: bool) -> str:
+def _label(package: str, component: Component) -> str:
     """The human label the C header uses for the same component."""
-    if direct and package == component.name:
-        return package
     return f"{package}.{component.name}"
 
 
@@ -130,16 +128,16 @@ def _omit_names(omit: Sequence[str] | str) -> tuple[str, ...]:
     return tuple(sorted(set(requested)))
 
 
-def _hooks_header(package: str, component: Component, stem: str, *, direct: bool) -> str:
+def _hooks_header(package: str, component: Component, stem: str) -> str:
     """Text of ``<stem>_hooks.h``, the model side of the runtime contract."""
     guard = f"{sanitize_identifier(stem)}_HOOKS_H"
-    label = _label(package, component, direct=direct)
+    label = _label(package, component)
     return "\n".join(
         [
             f"#ifndef {guard}",
             f"#define {guard}",
             "",
-            f'#include "{component_header_name(package, component.name, direct=direct)}"',
+            f'#include "{component_header_name(package, component.name)}"',
             '#include "fmi2/fmi2Functions.h"',
             "",
             f"/* Model hooks for {label}. Implemented in {model_source_name(stem)}. */",
@@ -188,9 +186,9 @@ def _hooks_header(package: str, component: Component, stem: str, *, direct: bool
     )
 
 
-def _model_source(package: str, component: Component, stem: str, *, direct: bool) -> str:
+def _model_source(package: str, component: Component, stem: str) -> str:
     """Initial text of ``<stem>_model.cpp``, written only when absent."""
-    label = _label(package, component, direct=direct)
+    label = _label(package, component)
     return "\n".join(
         [
             f"/* Model behaviour for {label}.",
@@ -1057,11 +1055,10 @@ def _fmi_source(
     component: Component,
     stem: str,
     *,
-    direct: bool,
     omitted: tuple[str, ...],
 ) -> str:
     """Text of the generated ``<stem>_fmi.cpp``."""
-    label = _label(package, component, direct=direct)
+    label = _label(package, component)
     definitions = _definitions(package, component, stem)
 
     banner = [
@@ -1082,7 +1079,7 @@ def _fmi_source(
         "#include <string>",
         "",
         '#include "fmi2/fmi2Functions.h"',
-        f'#include "{component_header_name(package, component.name, direct=direct)}"',
+        f'#include "{component_header_name(package, component.name)}"',
         f'#include "{hooks_header_name(stem)}"',
         "",
         _helpers(package, component, stem).rstrip(),
@@ -1102,18 +1099,17 @@ def generate_c_runtime(
     reduction: Reduction,
     output_dir: str | Path,
     *,
-    component: str | None = None,
     prefix: str | None = None,
     omit: Sequence[str] | str = (),
 ) -> list[Path]:
     """Write the C interface headers and the C++17 FMI runtime into ``output_dir``.
 
-    ``reduction`` is the interface model; it already fixes the export root and
+    ``reduction`` is the interface model of the one component; it already fixes
     the array index base.
 
-    Each exported component gets ``<stem>_fmi.cpp`` (regenerated),
-    ``<stem>_hooks.h`` (regenerated), and ``<stem>_model.cpp`` (created only
-    when absent). The headers the runtime includes are regenerated through
+    The component gets ``<stem>_fmi.cpp`` (regenerated), ``<stem>_hooks.h``
+    (regenerated), and ``<stem>_model.cpp`` (created only when absent). The
+    headers the runtime includes are regenerated through
     :func:`generate_c_headers`, and the bundled FMI 2.0 headers are copied to
     ``fmi2/`` on every run.
 
@@ -1121,63 +1117,43 @@ def generate_c_runtime(
     omission in the generated banner; names may be repeated or comma-separated.
     An unknown name raises ``ValueError`` naming the complete emitted set.
 
-    ``component`` restricts the output to one exported component.
-
     The returned paths are in a stable order: the common header, the component
-    headers sorted by file name, then for each component (sorted by name) the
-    runtime source, the hooks header, and the model source when it was created;
-    the three ``fmi2/`` copies come last, sorted by file name.
+    header, the runtime source, the hooks header, and the model source when it
+    was created; the three ``fmi2/`` copies come last, sorted by file name.
     """
     reduction = resolve(reduction)
     package = prefix or reduction.package
-    exported = list(reduction.components)
-    if component is not None:
-        selected = [item for item in exported if item.name == component]
-        if not selected:
-            available = ", ".join(item.name for item in exported)
-            raise KeyError(
-                f"No exported component named {component!r}; choose from: {available}"
-            )
-        exported = selected
-    direct = reduction.identity.direct
+    component = reduction.component
     omitted = _omit_names(omit)
 
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
 
-    written = generate_c_headers(
-        reduction,
-        directory,
-        component=component,
-        prefix=prefix,
+    written = generate_c_headers(reduction, directory, prefix=prefix)
+
+    stem = header_stem(package, component.name)
+
+    runtime = directory / runtime_source_name(stem)
+    runtime.write_text(
+        _fmi_source(package, component, stem, omitted=omitted),
+        encoding="utf-8",
     )
+    written.append(runtime)
 
-    for item in exported:
-        stem = header_stem(package, item.name, direct=direct)
+    hooks = directory / hooks_header_name(stem)
+    hooks.write_text(
+        _hooks_header(package, component, stem),
+        encoding="utf-8",
+    )
+    written.append(hooks)
 
-        runtime = directory / runtime_source_name(stem)
-        runtime.write_text(
-            _fmi_source(
-                package, item, stem, direct=direct, omitted=omitted
-            ),
+    model = directory / model_source_name(stem)
+    if not model.exists():
+        model.write_text(
+            _model_source(package, component, stem),
             encoding="utf-8",
         )
-        written.append(runtime)
-
-        hooks = directory / hooks_header_name(stem)
-        hooks.write_text(
-            _hooks_header(package, item, stem, direct=direct),
-            encoding="utf-8",
-        )
-        written.append(hooks)
-
-        model = directory / model_source_name(stem)
-        if not model.exists():
-            model.write_text(
-                _model_source(package, item, stem, direct=direct),
-                encoding="utf-8",
-            )
-            written.append(model)
+        written.append(model)
 
     target = directory / FMI2_DIRECTORY
     target.mkdir(parents=True, exist_ok=True)

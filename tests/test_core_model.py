@@ -48,10 +48,10 @@ def _component(
     )
 
 
-def _reduction(*components: Component) -> Reduction:
+def _reduction(component: Component) -> Reduction:
     return Reduction(
-        components=components,
-        identity=ExportIdentity("Root", False),
+        component=component,
+        identity=ExportIdentity("Scale"),
         package="Demo",
     )
 
@@ -91,7 +91,7 @@ def test_resolve_keeps_explicit_references_and_fills_the_gaps_in_order() -> None
         )
     )
 
-    resolved = resolve(reduction).components[0]
+    resolved = resolve(reduction).component
 
     assert [v.value_reference for v in resolved.variables] == [5, 1, 0, 2]
     assert [v.index for v in resolved.variables] == [1, 2, 3, 4]
@@ -111,14 +111,11 @@ def test_resolve_is_idempotent() -> None:
 def test_appending_a_variable_keeps_existing_value_references() -> None:
     """Drift caught: an append renumbers the already-exported variables."""
     component = _component((_variable("a"), _variable("b")))
-    before = resolve(_reduction(component)).components[0]
+    before = resolve(_reduction(component)).component
 
     after = resolve(
-        replace(
-            _reduction(before),
-            components=(before.with_variable(_variable("c")),),
-        )
-    ).components[0]
+        replace(_reduction(before), component=before.with_variable(_variable("c")))
+    ).component
 
     assert [v.name for v in after.variables] == ["a", "b", "c"]
     assert [v.value_reference for v in after.variables] == [0, 1, 2]
@@ -332,15 +329,3 @@ def test_without_variable_removes_one_name_and_refuses_a_missing_name() -> None:
     assert [v.name for v in trimmed.variables] == ["b"]
     with pytest.raises(ValueError, match="No variable named 'missing'"):
         component.without_variable("missing")
-
-
-def test_without_component_removes_one_name_and_refuses_a_missing_name() -> None:
-    """Drift caught: a removal silently keeps or clears the wrong component."""
-    first = _component((_variable("a"),))
-    second = replace(first, name="Other")
-
-    trimmed = _reduction(first, second).without_component("Scale")
-
-    assert [c.name for c in trimmed.components] == ["Other"]
-    with pytest.raises(ValueError, match="No component named 'missing'"):
-        _reduction(first).without_component("missing")
