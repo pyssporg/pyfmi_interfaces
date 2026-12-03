@@ -156,9 +156,18 @@ or raises `ValueError`.
 
 A `Reduction` already fixes the exported components, the naming rule, and each
 field's array index base; construct those once and pass the same object to every
-exporter. The `.fmu` archive is written by `pyssp_standard`'s `FMU` facade,
-exposed here as the `pyfmi package` command; packaging consumes a built
-modelDescription and binary, not a `Reduction` alone.
+exporter. A variable may omit `value_reference` and `index`: `resolve` keeps a
+pinned reference, gives each unset one the smallest free integer in declaration
+order, and writes the 1-based position as `index`. Components also carry
+producer-supplied `enumerations` and `unit_definitions`, and fields and variables
+carry `unit`/`display_unit`; every representation emits them. Frozen values have
+builders, so `component.with_parameter(Field("gain", "Real"), start=2.0)` appends
+both the parameter field and its variable, and `with_port` does the same for a
+port.
+
+The `.fmu` archive is written by `pyssp_standard`'s `FMU` facade, exposed here as
+the `pyfmi package` command; packaging consumes a built modelDescription and
+binary, not a `Reduction` alone.
 
 ## Representation registry
 

@@ -14,7 +14,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from pyfmi_interfaces.core import Field, Reduction
+from pyfmi_interfaces.core import (
+    Component,
+    Enumeration,
+    Field,
+    PortGroup,
+    Reduction,
+    resolve,
+)
 
 INDENT = "  "
 
@@ -87,12 +94,108 @@ def _array_suffix(field: Field) -> str:
     return "" if field.array is None else f"[{field.array}]"
 
 
-def _port_definition(definition: str, fields: tuple[Field, ...]) -> list[str]:
+def _matching_variables(component, field: Field, prefix: str) -> tuple:
+    """The variables a field declares, matched by their C member expression."""
+    members = {f"{prefix}{member}" for _, member in field.members()}
+    return tuple(
+        variable
+        for variable in component.variables
+        if variable.member in members
+    )
+
+
+def _member_declared_type(component, field: Field, prefix: str) -> str | None:
+    """The enum name of a member, from the field or its derived variables."""
+    if field.declared_type is not None:
+        return field.declared_type
+    names = {
+        variable.declared_type
+        for variable in _matching_variables(component, field, prefix)
+        if variable.declared_type is not None
+    }
+    return names.pop() if len(names) == 1 else None
+
+
+def _member_units(
+    component, field: Field, prefix: str
+) -> tuple[str | None, str | None]:
+    """The field's unit and display unit, falling back to its variables."""
+    unit = field.unit
+    display_unit = field.display_unit
+    variables = _matching_variables(component, field, prefix)
+    units = {variable.unit for variable in variables if variable.unit is not None}
+    display_units = {
+        variable.display_unit
+        for variable in variables
+        if variable.display_unit is not None
+    }
+    if unit is None and len(units) == 1:
+        unit = units.pop()
+    if display_unit is None and len(display_units) == 1:
+        display_unit = display_units.pop()
+    return unit, display_unit
+
+
+def _member_type(component, field: Field, prefix: str) -> str:
+    """The SysML type of a member; an enum uses its declared type name."""
+    declared_type = _member_declared_type(component, field, prefix)
+    if declared_type is not None:
+        return _name(declared_type)
+    return field.type_name
+
+
+def _member_line(
+    component,
+    field: Field,
+    indent: str,
+    *,
+    prefix: str = "",
+    binding: str = "",
+) -> list[str]:
+    """One ``attribute`` declaration, with unit metadata as a nested body."""
+    head = (
+        f"{indent}attribute {_name(field.name)} : "
+        f"{_member_type(component, field, prefix)}{_array_suffix(field)}{binding}"
+    )
+    unit, display_unit = _member_units(component, field, prefix)
+    metadata: list[str] = []
+    if unit is not None:
+        metadata.append(
+            f"{indent}{INDENT}attribute unit = {_literal('String', unit)};"
+        )
+    if display_unit is not None:
+        metadata.append(
+            f"{indent}{INDENT}attribute displayUnit = "
+            f"{_literal('String', display_unit)};"
+        )
+    if not metadata:
+        return [f"{head};"]
+    return [f"{head} {{", *metadata, f"{indent}}}"]
+
+
+def _enumeration_definition(enumeration: Enumeration) -> list[str]:
+    """One ``enum def`` with every FMI item and its integer value."""
+    lines = [f"{INDENT}enum def {_name(enumeration.name)} {{"]
+    for item_name, item_value in enumeration.items:
+        lines.append(
+            f"{INDENT * 2}{_name(item_name)} = {item_value};"
+        )
+    lines.append(f"{INDENT}}}")
+    return lines
+
+
+def _port_definition(
+    definition: str, fields: tuple[Field, ...], component, port
+) -> list[str]:
     lines = [f"{INDENT}port def {_name(definition)} {{"]
     for field in fields:
-        lines.append(
-            f"{INDENT * 2}attribute {_name(field.name)} : "
-            f"{field.type_name}{_array_suffix(field)};"
+        lines.extend(
+            _member_line(
+                component,
+                field,
+                INDENT * 2,
+                prefix=f"{port.name}.",
+            )
         )
     lines.append(f"{INDENT}}}")
     return lines
@@ -121,9 +224,8 @@ def _part_definition(component) -> list[str]:
         binding = (
             "" if value is None else f" = {_literal(field.type_name, value)}"
         )
-        lines.append(
-            f"{INDENT * 2}attribute {_name(field.name)} : "
-            f"{field.type_name}{_array_suffix(field)}{binding};"
+        lines.extend(
+            _member_line(component, field, INDENT * 2, binding=binding)
         )
     for port in component.ports:
         if port.doc:
@@ -158,15 +260,33 @@ def _root_definition(reduction: Reduction) -> list[str] | None:
     return lines
 
 
-def _definitions(reduction: Reduction) -> dict[str, tuple[Field, ...]]:
+def _enumerations(reduction: Reduction) -> dict[str, Enumeration]:
+    """Distinct enumeration definitions in first-seen order, items checked."""
+    seen: dict[str, Enumeration] = {}
+    for component in reduction.components:
+        for enumeration in component.enumerations:
+            known = seen.get(enumeration.name)
+            if known is None:
+                seen[enumeration.name] = enumeration
+            elif known.items != enumeration.items:
+                raise ValueError(
+                    f"enumeration {enumeration.name!r} has differing items "
+                    "between components"
+                )
+    return seen
+
+
+def _definitions(
+    reduction: Reduction,
+) -> dict[str, tuple[tuple[Field, ...], Component, PortGroup]]:
     """Distinct port definitions in first-seen order, fields checked."""
-    seen: dict[str, tuple[Field, ...]] = {}
+    seen: dict[str, tuple[tuple[Field, ...], Component, PortGroup]] = {}
     for component in reduction.components:
         for port in component.ports:
             known = seen.get(port.definition)
             if known is None:
-                seen[port.definition] = port.fields
-            elif known != port.fields:
+                seen[port.definition] = (port.fields, component, port)
+            elif known[0] != port.fields:
                 raise ValueError(
                     f"port definition {port.definition!r} has differing fields "
                     "between usages"
@@ -187,20 +307,25 @@ def _check_components(reduction: Reduction) -> None:
 def render_sysml(reduction: Reduction) -> str:
     """Return the SysML v2 text of ``reduction``, ending in one newline.
 
-    Port definitions come first, in first-seen order across the components;
-    then one ``part def`` per component in component order; then the optional
-    root wrapper. An empty package or a duplicate component name is a
-    ``ValueError``, as is one definition name carrying two different field
-    sets.
+    Every value reference and index is resolved first. Enumeration definitions
+    come first, then port definitions in first-seen order across the
+    components; then one ``part def`` per component in component order; then
+    the optional root wrapper. An empty package or a duplicate component name
+    is a ``ValueError``, as are enumeration or definition names carrying
+    differing bodies.
     """
     if not reduction.package:
         raise ValueError("Reduction.package is empty")
+    reduction = resolve(reduction)
     _check_components(reduction)
+    enumerations = _enumerations(reduction)
     definitions = _definitions(reduction)
 
     blocks: list[list[str]] = []
-    for definition, fields in definitions.items():
-        blocks.append(_port_definition(definition, fields))
+    for enumeration in enumerations.values():
+        blocks.append(_enumeration_definition(enumeration))
+    for definition, (fields, component, port) in definitions.items():
+        blocks.append(_port_definition(definition, fields, component, port))
     for component in reduction.components:
         blocks.append(_part_definition(component))
     root = _root_definition(reduction)

@@ -22,20 +22,27 @@ from typing import Any
 from pyfmi_interfaces.core import (
     FMI_VERSION,
     Component,
+    Enumeration,
     Field,
     PortGroup,
     Reduction,
+    UnitDefinition,
     Variable,
     check_unique,
+    resolve,
     resolve_guid,
 )
 from pyfmi_interfaces.model_interface import (
     InterfaceAttribute,
     InterfaceComponent,
+    InterfaceEnumeration,
+    InterfaceEnumerationItem,
     InterfaceExperiment,
     InterfaceField,
     InterfaceIdentity,
     InterfacePort,
+    InterfaceUnitBase,
+    InterfaceUnitDefinition,
     InterfaceVariable,
     ModelInterface,
 )
@@ -101,8 +108,41 @@ def _fields(fields: tuple[Field, ...]) -> tuple[InterfaceField, ...]:
             type_name=field.type_name,
             array=field.array,
             base_index=field.base_index,
+            unit=field.unit,
+            display_unit=field.display_unit,
+            declared_type=field.declared_type,
         )
         for field in fields
+    )
+
+
+def _enumerations(
+    enumerations: tuple[Enumeration, ...],
+) -> tuple[InterfaceEnumeration, ...]:
+    return tuple(
+        InterfaceEnumeration(
+            name=enumeration.name,
+            items=tuple(
+                InterfaceEnumerationItem(name=name, value=value)
+                for name, value in enumeration.items
+            ),
+        )
+        for enumeration in enumerations
+    )
+
+
+def _unit_definitions(
+    definitions: tuple[UnitDefinition, ...],
+) -> tuple[InterfaceUnitDefinition, ...]:
+    return tuple(
+        InterfaceUnitDefinition(
+            name=definition.name,
+            base_unit=tuple(
+                InterfaceUnitBase(name=name, value=value)
+                for name, value in definition.base_unit
+            ),
+        )
+        for definition in definitions
     )
 
 
@@ -135,6 +175,8 @@ def _variable(component: str, variable: Variable) -> InterfaceVariable:
         index=variable.index,
         member=variable.member,
         initial=variable.initial,
+        declared_type=variable.declared_type,
+        display_unit=variable.display_unit,
     )
 
 
@@ -159,6 +201,8 @@ def _component(reduction: Reduction, component: Component) -> InterfaceComponent
             for key, value in component.capabilities
         ),
         initial_unknowns=component.initial_unknowns,
+        enumerations=_enumerations(component.enumerations),
+        unit_definitions=_unit_definitions(component.unit_definitions),
     )
 
 
@@ -179,10 +223,13 @@ def _experiment(reduction: Reduction) -> InterfaceExperiment | None:
 def build_model_interface(reduction: Reduction) -> ModelInterface:
     """Build the typed model interface view of ``reduction``.
 
-    Uniqueness is checked first, so an ambiguous reduction is a ``ValueError``;
-    every authored value is then converted or refused with a ``TypeError``.
-    Field order matches the documented schema exactly.
+    Value references and indices are resolved first, so exporters read concrete
+    integers and never re-derive the numbering. Uniqueness is checked next, so an
+    ambiguous reduction is a ``ValueError``; every authored value is then
+    converted or refused with a ``TypeError``. Field order matches the documented
+    schema exactly.
     """
+    reduction = resolve(reduction)
     check_unique(reduction)
     return ModelInterface(
         format=FORMAT,

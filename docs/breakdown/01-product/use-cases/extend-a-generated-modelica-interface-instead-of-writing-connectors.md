@@ -21,6 +21,6 @@ They receive a package holding one connector per port definition and, per compon
 
 It fits model authoring inside a Modelica tool: regeneration replaces the generated interface halves whole while the implementer-owned model keeps its equations.
 
-It strains where the modeler expects an FMU: the package is source, not a compiled unit and not a wrapper around a binary (`INFO-007`, `INFO-018`). Connector direction, aliasing, and array expansion are the package contract's (`INFO-007`).
+It strains where the modeler expects an FMU: the package is source, not a compiled unit and not a wrapper around a binary (`INFO-007`, `INFO-018`). Connector direction, aliasing, and array multiplicity are the package contract's (`INFO-007`).
 
 Done for the modeler: the package loads with every port facing the right direction, and they extend the partial model without redefining a connector.

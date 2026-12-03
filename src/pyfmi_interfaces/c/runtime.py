@@ -26,6 +26,7 @@ from pyfmi_interfaces.core import (
     Component,
     Reduction,
     fmi2_headers,
+    resolve,
     sanitize_identifier,
 )
 
@@ -253,6 +254,27 @@ def _is_parameter_source(component: Component, stem: str) -> str:
 
 def _helpers(package: str, component: Component, stem: str) -> str:
     """Private handle, logging, and batch-validation helpers of one runtime."""
+    has_enumeration = any(
+        variable.type_name == "Enumeration" for variable in component.variables
+    )
+    if has_enumeration:
+        signature = [
+            f"static fmi2Status {stem}_check_batch(",
+            "    fmi2Component c, const fmi2ValueReference vr[], size_t nvr,",
+            f"    {package}_DataType expected, {package}_DataType alternate,",
+            "    bool writing) {",
+        ]
+        type_check = [
+            "    if (entry.type != expected && entry.type != alternate) {"
+        ]
+    else:
+        signature = [
+            f"static fmi2Status {stem}_check_batch(",
+            "    fmi2Component c, const fmi2ValueReference vr[], size_t nvr,",
+            f"    {package}_DataType expected, bool writing) {{",
+        ]
+        type_check = ["    if (entry.type != expected) {"]
+
     return "\n".join(
         [
             f"struct {stem}_Handle {{",
@@ -299,9 +321,7 @@ def _helpers(package: str, component: Component, stem: str) -> str:
             "",
             _is_parameter_source(component, stem),
             "",
-            f"static fmi2Status {stem}_check_batch(",
-            "    fmi2Component c, const fmi2ValueReference vr[], size_t nvr,",
-            f"    {package}_DataType expected, bool writing) {{",
+            *signature,
             f"  {stem}_Handle* h = {stem}_handle(c);",
             "  if (h == nullptr) {",
             "    return fmi2Error;",
@@ -320,7 +340,7 @@ def _helpers(package: str, component: Component, stem: str) -> str:
             f'      {stem}_log(c, fmi2Error, "value reference has no storage");',
             "      return fmi2Error;",
             "    }",
-            "    if (entry.type != expected) {",
+            *type_check,
             f'      {stem}_log(c, fmi2Error, "value reference has a different type");',
             "      return fmi2Error;",
             "    }",
@@ -346,6 +366,7 @@ _CPP_TYPES = {
     "INTEGER": "fmi2Integer",
     "BOOLEAN": "fmi2Boolean",
     "STRING": "fmi2String",
+    "ENUMERATION": "fmi2Integer",
 }
 
 
@@ -355,8 +376,15 @@ def _get_definition(
     tag: str,
     type_tag: str,
     body: Sequence[str],
+    *,
+    alternate_type_tag: str | None = None,
 ) -> str:
     """A ``fmi2Get*`` definition with the shared validation prelude."""
+    expected = (
+        type_tag
+        if alternate_type_tag is None
+        else f"{type_tag}, {alternate_type_tag}"
+    )
     lines = [
         f"FMI2_Export fmi2Status {function}(",
         "    fmi2Component c, const fmi2ValueReference vr[], size_t nvr,",
@@ -365,7 +393,7 @@ def _get_definition(
         f'    {stem}_log(c, fmi2Error, "{function}: value array is null");',
         "    return fmi2Error;",
         "  }",
-        f"  fmi2Status status = {stem}_check_batch(c, vr, nvr, {type_tag}, false);",
+        f"  fmi2Status status = {stem}_check_batch(c, vr, nvr, {expected}, false);",
         "  if (status != fmi2OK) {",
         "    return status;",
         "  }",
@@ -385,8 +413,14 @@ def _set_definition(
     body: Sequence[str],
     *,
     prelude: Sequence[str] = (),
+    alternate_type_tag: str | None = None,
 ) -> str:
     """A ``fmi2Set*`` definition with the shared validation prelude."""
+    expected = (
+        type_tag
+        if alternate_type_tag is None
+        else f"{type_tag}, {alternate_type_tag}"
+    )
     lines = [
         f"FMI2_Export fmi2Status {function}(",
         "    fmi2Component c, const fmi2ValueReference vr[], size_t nvr,",
@@ -395,7 +429,7 @@ def _set_definition(
         f'    {stem}_log(c, fmi2Error, "{function}: value array is null");',
         "    return fmi2Error;",
         "  }",
-        f"  fmi2Status status = {stem}_check_batch(c, vr, nvr, {type_tag}, true);",
+        f"  fmi2Status status = {stem}_check_batch(c, vr, nvr, {expected}, true);",
         "  if (status != fmi2OK) {",
         "    return status;",
         "  }",
@@ -413,10 +447,22 @@ def _set_definition(
     return "\n".join(lines)
 
 
-def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
+def _get_set_definitions(
+    package: str, stem: str, *, has_enumeration: bool = False
+) -> dict[str, str]:
     """The eight typed getter and setter definitions."""
     upper = sanitize_identifier(package)
     definitions: dict[str, str] = {}
+
+    def alternate(tag: str) -> str | None:
+        """The second storage type ``fmi2GetInteger``/``fmi2SetInteger`` accept."""
+        if not has_enumeration:
+            return None
+        return (
+            f"{upper}_DATA_ENUMERATION"
+            if tag == "INTEGER"
+            else f"{upper}_DATA_NONE"
+        )
 
     definitions["fmi2GetReal"] = _get_definition(
         stem,
@@ -424,6 +470,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
         "REAL",
         f"{upper}_DATA_REAL",
         ["value[i] = *static_cast<fmi2Real*>(h->model->vr_map[vr[i]].data);"],
+        alternate_type_tag=alternate("REAL"),
     )
     definitions["fmi2GetInteger"] = _get_definition(
         stem,
@@ -431,6 +478,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
         "INTEGER",
         f"{upper}_DATA_INTEGER",
         ["value[i] = *static_cast<fmi2Integer*>(", "    h->model->vr_map[vr[i]].data);"],
+        alternate_type_tag=alternate("INTEGER"),
     )
     definitions["fmi2GetBoolean"] = _get_definition(
         stem,
@@ -441,6 +489,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
             "value[i] = *static_cast<bool*>(h->model->vr_map[vr[i]].data)",
             "              ? fmi2True : fmi2False;",
         ],
+        alternate_type_tag=alternate("BOOLEAN"),
     )
     definitions["fmi2GetString"] = _get_definition(
         stem,
@@ -451,6 +500,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
             "value[i] = static_cast<std::string*>(",
             "    h->model->vr_map[vr[i]].data)->c_str();",
         ],
+        alternate_type_tag=alternate("STRING"),
     )
 
     definitions["fmi2SetReal"] = _set_definition(
@@ -459,6 +509,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
         "REAL",
         f"{upper}_DATA_REAL",
         ["*static_cast<fmi2Real*>(h->model->vr_map[vr[i]].data) = value[i];"],
+        alternate_type_tag=alternate("REAL"),
     )
     definitions["fmi2SetInteger"] = _set_definition(
         stem,
@@ -466,6 +517,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
         "INTEGER",
         f"{upper}_DATA_INTEGER",
         ["*static_cast<fmi2Integer*>(h->model->vr_map[vr[i]].data) = value[i];"],
+        alternate_type_tag=alternate("INTEGER"),
     )
     definitions["fmi2SetBoolean"] = _set_definition(
         stem,
@@ -476,6 +528,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
             "*static_cast<bool*>(h->model->vr_map[vr[i]].data) =",
             "    (value[i] != fmi2False);",
         ],
+        alternate_type_tag=alternate("BOOLEAN"),
     )
     definitions["fmi2SetString"] = _set_definition(
         stem,
@@ -491,6 +544,7 @@ def _get_set_definitions(package: str, stem: str) -> dict[str, str]:
             "    }",
             "  }",
         ],
+        alternate_type_tag=alternate("STRING"),
     )
 
     return definitions
@@ -500,6 +554,9 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
     """Every generated function definition, keyed by its FMI name."""
     upper_stem = sanitize_identifier(stem)
     guid = f"{upper_stem}_GUID"
+    has_enumeration = any(
+        variable.type_name == "Enumeration" for variable in component.variables
+    )
     definitions: dict[str, str] = {}
 
     definitions["fmi2GetTypesPlatform"] = "\n".join(
@@ -689,7 +746,9 @@ def _definitions(package: str, component: Component, stem: str) -> dict[str, str
         ]
     )
 
-    definitions.update(_get_set_definitions(package, stem))
+    definitions.update(
+        _get_set_definitions(package, stem, has_enumeration=has_enumeration)
+    )
 
     unsupported = (
         (
@@ -1069,6 +1128,7 @@ def generate_c_runtime(
     runtime source, the hooks header, and the model source when it was created;
     the three ``fmi2/`` copies come last, sorted by file name.
     """
+    reduction = resolve(reduction)
     package = prefix or reduction.package
     exported = list(reduction.components)
     if component is not None:

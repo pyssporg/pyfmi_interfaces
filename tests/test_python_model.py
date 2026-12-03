@@ -19,11 +19,13 @@ import pytest
 from pyfmi_interfaces import generate_python_model
 from pyfmi_interfaces.core.model import (
     Component,
+    Enumeration,
     Experiment,
     ExportIdentity,
     Field,
     PortGroup,
     Reduction,
+    UnitDefinition,
     Variable,
 )
 from pyfmi_interfaces.model_description.document import (
@@ -151,6 +153,46 @@ def _rich_reduction() -> Reduction:
         root="Root",
         attributes=(("author", "tests"), ("revision", 3)),
     )
+
+
+def _enum_reduction() -> Reduction:
+    component = _scale_component()
+    variables = tuple(
+        replace(variable, unit="m/s", display_unit="km/h")
+        if variable.name == "u"
+        else variable
+        for variable in component.variables
+    )
+    mode = Variable(
+        name="mode",
+        type_name="Enumeration",
+        causality="parameter",
+        variability="fixed",
+        value_reference=None,
+        index=None,
+        start=0,
+        start_text="0",
+        declared_type="Mode",
+    )
+    component = replace(
+        component,
+        parameters=(
+            *component.parameters,
+            Field("speed", "Real", unit="m/s", display_unit="km/h"),
+            Field("mode", "Enumeration", declared_type="Mode"),
+        ),
+        variables=(*variables, mode),
+        enumerations=(
+            Enumeration(name="Mode", items=(("Off", 0), ("On", 1))),
+        ),
+        unit_definitions=(
+            UnitDefinition(
+                name="m/s",
+                base_unit=(("m", "1"), ("s", "-1")),
+            ),
+        ),
+    )
+    return replace(_rich_reduction(), components=(component,))
 
 
 def _load(path: Path) -> ModuleType:
@@ -662,3 +704,127 @@ def test_non_finite_experiment_field_is_refused(
         TypeError, match=rf"Experiment\.{name} must be a finite float"
     ):
         generate_python_model(broken, tmp_path)
+
+
+def test_generate_resolves_value_references_and_indices(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: an exporter re-derives numbering instead of resolving."""
+    reduction = _enum_reduction()
+    mode = reduction.components[0].variables[-1]
+    assert mode.value_reference is None
+    assert mode.index is None
+
+    _, json_path = generate_python_model(reduction, tmp_path)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    variables = data["components"][0]["variables"]
+    assert [variable["value_reference"] for variable in variables] == [
+        0,
+        1,
+        2,
+        3,
+        4,
+    ]
+    assert [variable["index"] for variable in variables] == [1, 2, 3, 4, 5]
+    assert variables[-1]["name"] == "mode"
+
+
+def test_enum_definitions_and_units_are_in_the_json_payload(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: the canonical JSON drops enums or the new unit metadata."""
+    _, json_path = generate_python_model(_enum_reduction(), tmp_path)
+    component = json.loads(json_path.read_text(encoding="utf-8"))[
+        "components"
+    ][0]
+
+    assert component["enumerations"] == [
+        {
+            "name": "Mode",
+            "items": [
+                {"name": "Off", "value": 0},
+                {"name": "On", "value": 1},
+            ],
+        }
+    ]
+    assert component["unit_definitions"] == [
+        {
+            "name": "m/s",
+            "base_unit": [
+                {"name": "m", "value": "1"},
+                {"name": "s", "value": "-1"},
+            ],
+        }
+    ]
+
+    mode = next(
+        variable
+        for variable in component["variables"]
+        if variable["name"] == "mode"
+    )
+    assert mode["data_type"] == "Enumeration"
+    assert mode["declared_type"] == "Mode"
+
+    unit_variable = next(
+        variable
+        for variable in component["variables"]
+        if variable["name"] == "u"
+    )
+    assert unit_variable["unit"] == "m/s"
+    assert unit_variable["display_unit"] == "km/h"
+
+    speed, mode_parameter = component["parameters"][-2:]
+    assert speed["unit"] == "m/s"
+    assert speed["display_unit"] == "km/h"
+    assert mode_parameter["declared_type"] == "Mode"
+
+
+def test_static_module_exposes_enum_and_unit_metadata(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: the generated static view exposes only the old mirror."""
+    module_path, _ = generate_python_model(_enum_reduction(), tmp_path)
+    module = _load(module_path)
+    component = module.MODEL_INTERFACE.components[0]
+
+    enumeration = component.enumerations[0]
+    assert enumeration.name == "Mode"
+    assert [(item.name, item.value) for item in enumeration.items] == [
+        ("Off", 0),
+        ("On", 1),
+    ]
+    definition = component.unit_definitions[0]
+    assert definition.name == "m/s"
+    assert [(base.name, base.value) for base in definition.base_unit] == [
+        ("m", "1"),
+        ("s", "-1"),
+    ]
+
+    mode = module.MODEL_INDEX.variable("Scale", "mode")
+    assert mode.data_type == "Enumeration"
+    assert mode.declared_type == "Mode"
+    unit_variable = module.MODEL_INDEX.variable("Scale", "u")
+    assert unit_variable.unit == "m/s"
+    assert unit_variable.display_unit == "km/h"
+
+
+def test_old_json_without_new_keys_still_loads(tmp_path: Path) -> None:
+    """Drift caught: new optional keys become required for older documents."""
+    _, json_path = generate_python_model(_rich_reduction(), tmp_path)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    component = data["components"][0]
+    assert "enumerations" not in component
+    assert "unit_definitions" not in component
+    for variable in component["variables"]:
+        assert "declared_type" not in variable
+        assert "display_unit" not in variable
+    for parameter in component["parameters"]:
+        assert "unit" not in parameter
+        assert "display_unit" not in parameter
+        assert "declared_type" not in parameter
+
+    interface = ModelInterface.from_dict(data)
+    assert interface.to_dict() == data
+    assert interface == ModelInterface.from_json(json_path)

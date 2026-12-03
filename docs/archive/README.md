@@ -37,3 +37,5 @@ Records live in the cold-storage archive; extract one with `pb archive read <ID>
   DefaultExperiment supplies startTime and stopTime, Experiment adds stepSize and tolerance, and each authored field is emitted while absence stays absent.
 - **AD-010** — Generators consume a parser-free Reduction · accepted · 2026-11-20 · `AD-010`
   The dialect is read only by the reduction bridge; every generator accepts a Reduction and runs without importing pycps_sysml2, while paths and architectures still parse at the edge.
+- **AD-011** — Representation outputs follow their consumer syntax · accepted · 2026-12-03 · `AD-011`
+  C headers compile as C11 and C++17, SysML names are valid v2 identifiers, Python bytes are order-stable, Modelica `within` loads, and unsupported FMI event entry points return `fmi2Error`.

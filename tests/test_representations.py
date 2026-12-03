@@ -143,6 +143,19 @@ def _duplicate_value_reference_reduction() -> Reduction:
     )
 
 
+def _unresolved_reduction() -> Reduction:
+    """The standard reduction with every value reference and index cleared."""
+    component = _reduction().components[0]
+    variables = tuple(
+        replace(variable, value_reference=None, index=None)
+        for variable in component.variables
+    )
+    return replace(
+        _reduction(),
+        components=(replace(component, variables=variables),),
+    )
+
+
 def test_representations_are_registered_in_fixed_order():
     assert [item.name for item in representations()] == BUILTIN_NAMES
 
@@ -297,6 +310,51 @@ def test_a_custom_representation_can_be_registered(
     assert written == []
     assert len(calls) == 1
     assert calls[0][1] == tmp_path
+
+
+def _assert_resolved(reduction: Reduction) -> None:
+    variables = reduction.components[0].variables
+    assert [variable.value_reference for variable in variables] == [0, 1, 2]
+    assert [variable.index for variable in variables] == [1, 2, 3]
+    assert all(variable.value_reference is not None for variable in variables)
+
+
+def _resolver_representation(calls: list[Reduction]) -> Representation:
+    def exporter(reduction: Reduction, output_dir: Path) -> list[Path]:
+        calls.append(reduction)
+        return []
+
+    return Representation("resolver", "resolver test", exporter)
+
+
+def test_export_resolves_none_value_references_before_the_exporter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls: list[Reduction] = []
+    custom = _resolver_representation(calls)
+    monkeypatch.setattr(representation_module, "_REGISTRY", {"resolver": custom})
+
+    written = export(
+        _unresolved_reduction(), tmp_path, representation="resolver"
+    )
+
+    assert written == []
+    assert len(calls) == 1
+    _assert_resolved(calls[0])
+
+
+def test_export_all_resolves_none_value_references_before_the_exporter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls: list[Reduction] = []
+    custom = _resolver_representation(calls)
+    monkeypatch.setattr(representation_module, "_REGISTRY", {"resolver": custom})
+
+    written = export_all(_unresolved_reduction(), tmp_path, names="resolver")
+
+    assert written == {"resolver": []}
+    assert len(calls) == 1
+    _assert_resolved(calls[0])
 
 
 def test_register_rejects_a_duplicate_name():

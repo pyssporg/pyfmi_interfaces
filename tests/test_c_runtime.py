@@ -16,6 +16,7 @@ import pytest
 from pyfmi_interfaces import generate_c_runtime
 from pyfmi_interfaces.core.model import (
     Component,
+    Enumeration,
     Experiment,
     ExportIdentity,
     Field,
@@ -94,6 +95,102 @@ def _reduction() -> Reduction:
         experiment=Experiment(start_time=0.0, stop_time=1.0, step_size=0.1),
         root="Root",
     )
+
+
+def _enum_reduction() -> Reduction:
+    """One enum input carrying an authored declared type and unit."""
+    component = Component(
+        name="Mode",
+        doc=None,
+        parameters=(),
+        ports=(
+            PortGroup(
+                name="mode",
+                definition="ModeSignal",
+                direction="in",
+                causality="input",
+                fields=(
+                    Field(
+                        "value",
+                        "Enumeration",
+                        declared_type="Color",
+                        unit="1",
+                    ),
+                ),
+                doc=None,
+            ),
+        ),
+        variables=(
+            Variable(
+                name="mode",
+                type_name="Enumeration",
+                causality="input",
+                variability="discrete",
+                value_reference=0,
+                index=1,
+                description=None,
+                member="mode.value",
+                start=0,
+                start_text="0",
+                unit="1",
+                declared_type="Color",
+            ),
+        ),
+        enumerations=(
+            Enumeration(
+                "Color",
+                (("Off", 0), ("On", 1), ("Auto", 7)),
+            ),
+        ),
+    )
+    return Reduction(
+        components=(component,),
+        identity=ExportIdentity("Root", False),
+        package="Demo",
+    )
+
+
+ENUM_MAIN = """\
+#include <cstdio>
+
+#include "Demo_Mode.h"
+#include "fmi2/fmi2Functions.h"
+
+int main() {
+  fmi2CallbackFunctions callbacks{};
+  fmi2Component c = fmi2Instantiate(
+      "mode-instance", fmi2CoSimulation, DEMO_MODE_GUID, nullptr, &callbacks,
+      fmi2False, fmi2False);
+  if (c == nullptr) {
+    std::fprintf(stderr, "instantiate failed\\n");
+    return 1;
+  }
+  if (fmi2EnterInitializationMode(c) != fmi2OK ||
+      fmi2ExitInitializationMode(c) != fmi2OK) {
+    std::fprintf(stderr, "initialization failed\\n");
+    return 1;
+  }
+
+  const fmi2ValueReference vr = DEMO_MODE_VR_MODE_VALUE;
+  fmi2Integer value = DEMO_MODE_COLOR_AUTO;
+  if (fmi2SetInteger(c, &vr, 1, &value) != fmi2OK) {
+    std::fprintf(stderr, "set enum failed\\n");
+    return 1;
+  }
+  value = DEMO_MODE_COLOR_OFF;
+  if (fmi2GetInteger(c, &vr, 1, &value) != fmi2OK) {
+    std::fprintf(stderr, "get enum failed\\n");
+    return 1;
+  }
+  if (value != DEMO_MODE_COLOR_AUTO) {
+    std::fprintf(stderr, "enum value changed: %d\\n", value);
+    return 1;
+  }
+
+  fmi2FreeInstance(c);
+  return 0;
+}
+"""
 
 
 MODEL = """\
@@ -268,6 +365,51 @@ def test_runtime_context_and_value_set_are_shell_owned(tmp_path: Path) -> None:
             str(tmp_path),
             str(tmp_path / "Demo_Scale_fmi.cpp"),
             str(tmp_path / "Demo_Scale_model.cpp"),
+            str(tmp_path / "main.cpp"),
+            "-o",
+            str(executable),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert compile_result.returncode == 0, compile_result.stderr
+
+    run_result = subprocess.run(
+        [str(executable)], capture_output=True, text=True, check=False
+    )
+    assert run_result.returncode == 0, run_result.stdout + run_result.stderr
+
+
+def test_enumeration_is_read_and_written_through_integer(tmp_path: Path) -> None:
+    """Drift caught: an enum VR is rejected by fmi2GetInteger/fmi2SetInteger."""
+    if shutil.which("g++") is None:
+        pytest.skip("g++ is not available")
+
+    generate_c_runtime(_enum_reduction(), tmp_path)
+    header = (tmp_path / "Demo_Mode.h").read_text(encoding="utf-8")
+    source = (tmp_path / "Demo_Mode_fmi.cpp").read_text(encoding="utf-8")
+    (tmp_path / "main.cpp").write_text(ENUM_MAIN, encoding="utf-8")
+
+    assert "DEMO_DATA_ENUMERATION = 5," in (
+        tmp_path / "Demo_InterfaceCommon.h"
+    ).read_text(encoding="utf-8")
+    assert (
+        '{DEMO_MODE_VR_MODE_VALUE, DEMO_DATA_ENUMERATION, true, "1", ""},'
+        in header
+    )
+    assert "DEMO_DATA_INTEGER, DEMO_DATA_ENUMERATION, false" in source
+    assert "DEMO_DATA_INTEGER, DEMO_DATA_ENUMERATION, true" in source
+
+    executable = tmp_path / "enum_harness"
+    compile_result = subprocess.run(
+        [
+            "g++",
+            "-std=c++17",
+            "-I",
+            str(tmp_path),
+            str(tmp_path / "Demo_Mode_fmi.cpp"),
+            str(tmp_path / "Demo_Mode_model.cpp"),
             str(tmp_path / "main.cpp"),
             "-o",
             str(executable),

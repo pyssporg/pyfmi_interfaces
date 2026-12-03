@@ -11,9 +11,11 @@ import pytest
 from pyfmi_interfaces import generate_model_description
 from pyfmi_interfaces.core import (
     Component,
+    Enumeration,
     Experiment,
     ExportIdentity,
     Reduction,
+    UnitDefinition,
     Variable,
 )
 from pyfmi_interfaces.model_description.document import render_model_description
@@ -164,6 +166,103 @@ def test_unit_and_initial_are_emitted_verbatim() -> None:
     real = variable.find("Real")
     assert real is not None
     assert real.attrib["unit"] == "K"
+
+
+def test_enumeration_and_unit_definitions_are_emitted() -> None:
+    component = Component(
+        name="Scale",
+        doc=None,
+        parameters=(),
+        ports=(),
+        variables=(
+            Variable(
+                name="mode",
+                type_name="Enumeration",
+                causality="input",
+                variability="discrete",
+                value_reference=None,
+                index=None,
+                description=None,
+                member="mode",
+                start_text="1",
+                declared_type="Mode",
+            ),
+            Variable(
+                name="temperature",
+                type_name="Real",
+                causality="input",
+                variability="continuous",
+                description=None,
+                member="temperature",
+                unit="K",
+                display_unit="degC",
+            ),
+        ),
+        enumerations=(
+            Enumeration(name="Mode", items=(("Off", 0), ("On", 1))),
+        ),
+        unit_definitions=(
+            UnitDefinition(name="K", base_unit=(("K", "1"),)),
+        ),
+    )
+    reduction = Reduction(
+        components=(component,),
+        identity=ExportIdentity("Root", False, None),
+        package="Demo",
+    )
+    xml = render_model_description(reduction, "Scale", generation_time=GENERATION_TIME)
+    root = ET.fromstring(xml)
+
+    simple_type = root.find("TypeDefinitions/SimpleType")
+    assert simple_type is not None
+    assert simple_type.attrib["name"] == "Mode"
+    enumeration = simple_type.find("Enumeration")
+    assert enumeration is not None
+    assert [
+        item.attrib for item in enumeration.findall("Item")
+    ] == [
+        {"name": "Off", "value": "0"},
+        {"name": "On", "value": "1"},
+    ]
+
+    unit = root.find("UnitDefinitions/Unit")
+    assert unit is not None
+    assert unit.attrib["name"] == "K"
+    base_unit = unit.find("BaseUnit")
+    assert base_unit is not None
+    assert base_unit.attrib == {"K": "1"}
+
+    mode, temperature = root.findall("ModelVariables/ScalarVariable")
+    assert mode.attrib["valueReference"] == "0"
+    enumeration_variable = mode.find("Enumeration")
+    assert enumeration_variable is not None
+    assert enumeration_variable.attrib["declaredType"] == "Mode"
+    assert enumeration_variable.attrib["start"] == "1"
+    assert "unit" not in enumeration_variable.attrib
+    assert "displayUnit" not in enumeration_variable.attrib
+
+    assert temperature.attrib["valueReference"] == "1"
+    real = temperature.find("Real")
+    assert real is not None
+    assert real.attrib["unit"] == "K"
+    assert real.attrib["displayUnit"] == "degC"
+    assert "declaredType" not in real.attrib
+
+
+def test_absent_enumeration_and_unit_definitions_add_no_elements() -> None:
+    xml = render_model_description(
+        _passthrough_reduction(), "Scale", generation_time=GENERATION_TIME
+    )
+    root = ET.fromstring(xml)
+
+    assert root.find("TypeDefinitions") is None
+    assert root.find("UnitDefinitions") is None
+    variable = root.find("ModelVariables/ScalarVariable")
+    assert variable is not None
+    real = variable.find("Real")
+    assert real is not None
+    assert "declaredType" not in real.attrib
+    assert "displayUnit" not in real.attrib
 
 
 def test_capabilities_are_emitted_verbatim() -> None:

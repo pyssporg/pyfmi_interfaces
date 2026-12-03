@@ -24,7 +24,7 @@ import re
 from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
 
-from pyfmi_interfaces.core import Reduction
+from pyfmi_interfaces.core import Reduction, resolve
 from pyfmi_interfaces.python.interface import (
     build_model_interface,
     render_interface_json,
@@ -178,6 +178,7 @@ def render_python_model(
     that lazily imports :mod:`pyfmi_interfaces.core`. The finished source is
     compiled once as a final guard, and a failure is a ``ValueError``.
     """
+    reduction = resolve(reduction)
     _ = build_model_interface(reduction)
     return _compile(
         _render_module(reduction, include_reduction=include_reduction),
@@ -201,6 +202,7 @@ def generate_python_model(
     before either file is written, so a validation failure leaves no partial
     artifact.
     """
+    reduction = resolve(reduction)
     interface = build_model_interface(reduction)
     module_text = _compile(
         _render_module(reduction, include_reduction=include_reduction),

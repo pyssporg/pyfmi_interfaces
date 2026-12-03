@@ -2,7 +2,7 @@
 id: INFO-003
 type: info
 title: Interface reduction
-summary: core/ owns the interface model; a caller constructs one Reduction, and this leaf owns how its types compose the variable set, with dispatch and guid derivation owned elsewhere.
+summary: core/ owns the interface model; a caller constructs one Reduction, and this leaf owns how its types compose the variable set and resolve optional value references and indices, with dispatch and guid derivation owned elsewhere.
 date: 2026-12-02
 status: current
 ---
@@ -18,20 +18,22 @@ supplies a partial model or a second derivation.
 ---
 
 `core/` owns the interface model, the only input exporters accept: a caller
-constructs one `Reduction` and hands it to the registry; nothing builds one for
-the caller. `Component`, `PortGroup`, `Field`, and `Variable` describe structure;
-`ExportIdentity` and `Experiment` carry identity and experiment; `Reduction` is
-the assembled value. Cross-representation agreement is `CP-002`'s.
+constructs one `Reduction`. `Component`, `PortGroup`, `Field`, and `Variable`
+describe structure; `Enumeration` and `UnitDefinition` carry FMI type and unit
+definitions; `ExportIdentity` and `Experiment` carry identity and experiment.
+Cross-representation agreement is `CP-002`'s.
 
-The set is fixed at build time. Parameters are typed with a start; fixed lists
-expand to one scalar per element; ports contribute one variable per field named
-`<port>.<field>`, except a scalar `value` member that takes the port name; `in`,
-`inout`, and undirected ports are inputs, `out` an output; Integer, Boolean, and
-String are discrete, only Real continuous; inputs carry a neutral start, outputs
-omit one. Value references restart at zero per component and stay unique; the
-registry refuses duplicates before writing.
+Parameters are typed with a start; fixed lists expand per element; ports
+contribute `<port>.<field>`, except a scalar `value` member that takes the port
+name; Integer, Boolean, String, and Enumeration are discrete, only Real
+continuous. A variable may leave `value_reference` and `index` unset: `resolve`
+keeps a supplied reference, gives each unset one the smallest free integer in
+declaration order, and writes the 1-based position as `index`. The registry
+resolves before dispatch and each family at entry, then refuses duplicates.
 
-Producer-supplied values pass through, never authored here: `Variable`'s optional
-`unit` and `initial`, `Component`'s interface `capabilities` and optional
-`initial_unknowns` override, and `Reduction`'s optional `generation_tool`.
-Dispatch is `INFO-023`'s; guid and clock derivation are `INFO-005`'s.
+Builders append to immutable values: `Component.with_variable(s)`,
+`without_variable`, `with_parameter`, and `with_port` derive variables through
+`parameter_variables` and `port_variables`; `Reduction.with_component` and
+`without_component` mirror that. Unit, display unit, declared type, `initial`,
+`capabilities`, `enumerations`, `unit_definitions`, and `generation_tool` pass
+through verbatim. Dispatch is `INFO-023`'s; guid derivation is `INFO-005`'s.

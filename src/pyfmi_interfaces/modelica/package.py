@@ -35,6 +35,7 @@ from pyfmi_interfaces.core import (
     Field,
     Reduction,
     modelica_type,
+    resolve,
 )
 
 #: Root package default. The generated files never embed a concrete model name.
@@ -89,30 +90,119 @@ def _port_definitions(
     for component in exported:
         for port in component.ports:
             known = fields_by_definition.get(port.definition)
-            assert known is None or known == port.fields, (
-                f"port definition {port.definition} disagrees between usages: "
-                f"{known} != {port.fields}"
-            )
+            if known is not None and known != port.fields:
+                raise ValueError(
+                    f"port definition {port.definition!r} disagrees between "
+                    f"usages: {known} != {port.fields}"
+                )
             fields_by_definition[port.definition] = port.fields
     return fields_by_definition
 
 
-def _field_text(field: Field) -> str:
-    """One connector member without its indent and terminator."""
-    type_name = modelica_type(field.type_name)
+def _string_literal(text: str) -> str:
+    """Modelica double-quoted string with its two escape characters."""
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _unit_modifiers(
+    unit: str | None, display_unit: str | None
+) -> str:
+    """``(unit=..., displayUnit=...)`` for the supplied attributes, or empty."""
+    modifiers: list[str] = []
+    if unit is not None:
+        modifiers.append(f"unit={_string_literal(unit)}")
+    if display_unit is not None:
+        modifiers.append(f"displayUnit={_string_literal(display_unit)}")
+    return f"({', '.join(modifiers)})" if modifiers else ""
+
+
+def _field_text(
+    field: Field,
+    *,
+    unit: str | None = None,
+    display_unit: str | None = None,
+    qualified_enum: bool = False,
+) -> str:
+    """One connector member without its indent and terminator.
+
+    An enumeration field uses its ``declared_type`` rather than the FMI
+    ``Enumeration`` name. Connectors live beside the declarations, so they use
+    the bare type; a parameter in the enclosing package qualifies it.
+    """
+    if field.type_name == "Enumeration":
+        if field.declared_type is None:
+            raise ValueError(
+                f"enumeration field {field.name!r} needs a declared_type"
+            )
+        type_name = _instance_name(field.declared_type)
+        if qualified_enum:
+            type_name = f"{GENERATED}.{type_name}"
+    else:
+        type_name = modelica_type(field.type_name)
+    if unit is None:
+        unit = field.unit
+    if display_unit is None:
+        display_unit = field.display_unit
+    modifiers = _unit_modifiers(unit, display_unit)
     if field.array is None:
-        return f"{type_name} {field.name}"
-    return f"{type_name} {field.name}[{field.array}]"
+        return f"{type_name} {field.name}{modifiers}"
+    return f"{type_name} {field.name}[{field.array}]{modifiers}"
 
 
-def _modelica_literal(type_name: str, text: str) -> str:
-    """Modelica spelling of one FMI start value."""
+def _modelica_literal(
+    type_name: str,
+    text: str,
+    *,
+    declared_type: str | None = None,
+    enum_items: dict[int, str] | None = None,
+) -> str:
+    """Modelica spelling of one FMI start value.
+
+    An enumeration start is an FMI item value, so it becomes the item name
+    qualified by its declared type; the integer is never emitted.
+    """
     if type_name == "String":
-        escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{escaped}"'
+        return _string_literal(text)
     if type_name == "Boolean":
         return "true" if text.strip().lower() in ("true", "1") else "false"
+    if type_name == "Enumeration" and declared_type is not None and enum_items:
+        try:
+            value = int(text)
+        except ValueError:
+            return text
+        item = enum_items.get(value)
+        if item is not None:
+            return (
+                f"{GENERATED}.{_instance_name(declared_type)}."
+                f"{_instance_name(item)}"
+            )
     return text
+
+
+def _enumerations(
+    exported: list[Component],
+) -> dict[str, tuple[tuple[str, int], ...]]:
+    """Enumeration items per name across the package.
+
+    FMI scopes a type definition to one component; the Modelica package has one
+    shared type namespace, so two components may reuse a name only when they
+    declare it identically.
+    """
+    definitions: dict[str, tuple[tuple[str, int], ...]] = {}
+    owners: dict[str, str] = {}
+    for component in exported:
+        for enumeration in component.enumerations:
+            known = definitions.get(enumeration.name)
+            if known is not None and known != enumeration.items:
+                raise ValueError(
+                    f"enumeration {enumeration.name!r} disagrees between "
+                    f"components {owners[enumeration.name]!r} and "
+                    f"{component.name!r}: {known} != {enumeration.items}"
+                )
+            definitions[enumeration.name] = enumeration.items
+            owners.setdefault(enumeration.name, component.name)
+    return definitions
 
 
 def _parameter_declarations(component: Component) -> list[str]:
@@ -120,25 +210,67 @@ def _parameter_declarations(component: Component) -> list[str]:
 
     A parameter whose elements have no authored value stays unbound rather than
     guessing one, so the tool refuses to simulate until someone supplies it.
+    Units come from the field, falling back to the derived parameter variable
+    the caller authored.
     """
-    starts = {
-        variable.name: variable.start_text
+    parameters = {
+        variable.name: variable
         for variable in component.variables
         if variable.causality == "parameter"
     }
+    enum_items = {
+        enumeration.name: {
+            value: item for item, value in enumeration.items
+        }
+        for enumeration in component.enumerations
+    }
     lines: list[str] = []
     for field in component.parameters:
-        values = [starts.get(f"{field.name}{suffix}") for suffix, _ in field.members()]
-        declaration = f"{INDENT}parameter {_field_text(field)}"
+        members = field.members()
+        variables = [
+            parameters.get(f"{field.name}{suffix}") for suffix, _ in members
+        ]
+        values = [
+            variable.start_text if variable is not None else None
+            for variable in variables
+        ]
+        unit = field.unit
+        if unit is None:
+            unit = next(
+                (
+                    variable.unit
+                    for variable in variables
+                    if variable is not None and variable.unit is not None
+                ),
+                None,
+            )
+        display_unit = field.display_unit
+        if display_unit is None:
+            display_unit = next(
+                (
+                    variable.display_unit
+                    for variable in variables
+                    if variable is not None
+                    and variable.display_unit is not None
+                ),
+                None,
+            )
+        declaration = f"{INDENT}parameter {_field_text(field, unit=unit, display_unit=display_unit, qualified_enum=True)}"
         if all(value is not None for value in values):
-            if field.array is None:
-                literal = _modelica_literal(field.type_name, values[0])
-                declaration += f" = {literal}"
-            else:
-                rendered = ", ".join(
-                    _modelica_literal(field.type_name, value) for value in values
+            items = enum_items.get(field.declared_type or "")
+            literals = [
+                _modelica_literal(
+                    field.type_name,
+                    value,
+                    declared_type=field.declared_type,
+                    enum_items=items,
                 )
-                declaration += f" = {{{rendered}}}"
+                for value in values
+            ]
+            if field.array is None:
+                declaration += f" = {literals[0]}"
+            else:
+                declaration += f" = {{{', '.join(literals)}}}"
         lines.append(f"{declaration};")
     return lines
 
@@ -186,6 +318,16 @@ def _package_text(package: str, within: str | None) -> str:
     )
 
 
+def _enclosing_package_text(package: str, within: str | None) -> str:
+    """One minimal package enclosing the generated root on a ``within`` path.
+
+    It carries no content beyond the class itself, so the generated package
+    resolves when loaded from the top of the hierarchy.
+    """
+    header = f"within {within};" if within is not None else "within ;"
+    return "\n".join([header, f"package {package}", f"end {package};", ""])
+
+
 def _order_text(exported: list[Component]) -> str:
     lines = [INTERFACES, GENERATED]
     for component in exported:
@@ -213,9 +355,18 @@ def _interfaces_text(parent: str) -> str:
 
 
 def _generated_text(
-    parent: str, definitions: dict[str, tuple[Field, ...]]
+    parent: str,
+    definitions: dict[str, tuple[Field, ...]],
+    enumerations: dict[str, tuple[tuple[str, int], ...]],
 ) -> str:
     lines = [f"within {parent};", f"package {GENERATED}"]
+    for name in sorted(enumerations):
+        items = ", ".join(
+            _instance_name(item) for item, _ in enumerations[name]
+        )
+        lines.append(
+            f"{INDENT}type {_instance_name(name)} = enumeration({items});"
+        )
     for name in sorted(definitions):
         lines.append(f"{INDENT}connector {name}")
         for field in definitions[name]:
@@ -236,24 +387,45 @@ def generate_modelica(
     """Write the Modelica interface package and return every file it wrote.
 
     ``reduction`` is the interface model; it already fixes the export root.
-    ``output_dir/<package>/`` holds ``package.mo``, ``package.order``,
-    ``Interfaces.mo`` (the four primitive input/output aliases),
-    ``GeneratedInterfaces.mo`` (one connector per port definition), and per
-    exported component ``<Name>_Interface.mo`` (parameters and connector
-    instances) plus ``<Name>.mo`` (created once, never rewritten). The
-    subpackages are declared inside the root package, so ``within`` nests them.
+    The package lives under ``output_dir/<within path>/<package>/``; a
+    non-default ``within`` also emits the minimal enclosing packages and their
+    ``package.order`` files so the hierarchy loads from its top. The generated
+    root holds ``package.mo``, ``package.order``, ``Interfaces.mo`` (the four
+    primitive input/output aliases), ``GeneratedInterfaces.mo`` (the
+    enumeration types and one connector per port definition), and per exported
+    component ``<Name>_Interface.mo`` (parameters and connector instances) plus
+    ``<Name>.mo`` (created once, never rewritten). The ``within`` clause is
+    carried only in the generated root ``package.mo``; enclosing packages carry
+    only their own structural clause.
     """
+    if within is not None:
+        within = within.strip() or None
+    reduction = resolve(reduction)
     exported = list(reduction.components)
     definitions = _port_definitions(exported)
+    enumerations = _enumerations(exported)
 
-    root = Path(output_dir) / package
+    output = Path(output_dir)
+    within_parts = within.split(".") if within is not None else []
+    root = output.joinpath(*within_parts, package)
     parent = _parent_scope(package, within)
     files = {
         root / "package.mo": _package_text(package, within),
         root / "package.order": _order_text(exported),
         root / f"{INTERFACES}.mo": _interfaces_text(parent),
-        root / f"{GENERATED}.mo": _generated_text(parent, definitions),
+        root / f"{GENERATED}.mo": _generated_text(
+            parent, definitions, enumerations
+        ),
     }
+    for depth in range(1, len(within_parts) + 1):
+        enclosing = output.joinpath(*within_parts[:depth])
+        enclosing_package = within_parts[depth - 1]
+        enclosing_within = ".".join(within_parts[: depth - 1]) or None
+        child = within_parts[depth] if depth < len(within_parts) else package
+        files[enclosing / "package.mo"] = _enclosing_package_text(
+            enclosing_package, enclosing_within
+        )
+        files[enclosing / "package.order"] = f"{child}\n"
     for component in exported:
         name = _interface_model_name(component)
         files[root / f"{name}.mo"] = _interface_text(parent, component)

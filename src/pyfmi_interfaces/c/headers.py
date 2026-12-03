@@ -24,6 +24,7 @@ from pyfmi_interfaces.core import (
     Reduction,
     Variable,
     c_type,
+    resolve,
     sanitize_identifier,
 )
 from pyfmi_interfaces.core.identity import component_guid
@@ -97,8 +98,16 @@ def component_header_name(
 
 def _data_type_tag(package: str, type_name: str) -> str:
     """``<PKG>_DATA_<TAG>`` for an FMI primitive."""
-    tag = DATA_TYPE_TAGS.get(type_name, "REAL")
+    tag = DATA_TYPE_TAGS[type_name]
     return f"{sanitize_identifier(package)}_DATA_{tag}"
+
+
+def _c_string(value: str | None) -> str:
+    """A C string literal, or the empty string when the field is absent."""
+    if value is None:
+        return '""'
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def _field_declaration(field: Field) -> list[str]:
@@ -199,14 +208,26 @@ def interface_common_header(package: str, components: Sequence[Component]) -> st
             lines.append(f"}} {package}_{port.definition};")
             lines.append("")
 
+    data_types = [
+        f"  {upper}_DATA_NONE = 0,",
+        f"  {upper}_DATA_REAL = 1,",
+        f"  {upper}_DATA_INTEGER = 2,",
+        f"  {upper}_DATA_BOOLEAN = 3,",
+        f"  {upper}_DATA_STRING = 4,",
+    ]
+    if any(
+        component.enumerations
+        or any(
+            variable.type_name == "Enumeration"
+            for variable in component.variables
+        )
+        for component in components
+    ):
+        data_types.append(f"  {upper}_DATA_ENUMERATION = 5,")
     lines.extend(
         [
             f"typedef enum {package}_DataType {{",
-            f"  {upper}_DATA_NONE = 0,",
-            f"  {upper}_DATA_REAL = 1,",
-            f"  {upper}_DATA_INTEGER = 2,",
-            f"  {upper}_DATA_BOOLEAN = 3,",
-            f"  {upper}_DATA_STRING = 4,",
+            *data_types,
             f"}} {package}_DataType;",
             "",
             f"typedef struct {package}_VrMapping {{",
@@ -265,8 +286,16 @@ def component_header(
         "",
         f"#define {upper_stem}_GUID \"{header_guid}\"",
         "",
-        f"typedef enum {stem}_ValueReference {{",
     ]
+    for enumeration in component.enumerations:
+        enum_type = f"{stem}_{enumeration.name}"
+        item_prefix = f"{upper_stem}_{sanitize_identifier(enumeration.name)}"
+        lines.append(f"typedef enum {enum_type} {{")
+        for item_name, item_value in enumeration.items:
+            item = f"{item_prefix}_{sanitize_identifier(item_name)}"
+            lines.append(f"  {item} = {item_value},")
+        lines.extend([f"}} {enum_type};", ""])
+    lines.append(f"typedef enum {stem}_ValueReference {{")
     for variable in component.variables:
         entry = f"{upper_stem}_VR_{sanitize_identifier(variable.c_name)}"
         lines.append(f"  {entry} = {variable.value_reference},")
@@ -279,12 +308,24 @@ def component_header(
         ]
     )
     if component.variables:
+        has_units = any(
+            variable.unit is not None or variable.display_unit is not None
+            for variable in component.variables
+        )
         lines.extend(
             [
                 f"typedef struct {stem}_VrInfo {{",
                 "  unsigned int value_reference;",
                 f"  {package}_DataType type;",
                 "  bool writable;",
+            ]
+        )
+        if has_units:
+            lines.extend(
+                ["  const char* unit;", "  const char* display_unit;"]
+            )
+        lines.extend(
+            [
                 f"}} {stem}_VrInfo;",
                 "",
                 f"static const {stem}_VrInfo {stem}_VR_INFO[] = {{",
@@ -293,10 +334,15 @@ def component_header(
         for variable in component.variables:
             entry = f"{upper_stem}_VR_{sanitize_identifier(variable.c_name)}"
             writable = "true" if variable.writable else "false"
-            lines.append(
+            row = (
                 f"  {{{entry}, {_data_type_tag(package, variable.type_name)}, "
-                f"{writable}}},"
+                f"{writable}"
             )
+            if has_units:
+                row += f", {_c_string(variable.unit)}, "
+                row += _c_string(variable.display_unit)
+            row += "},"
+            lines.append(row)
         lines.extend(
             [
                 "};",
@@ -368,6 +414,7 @@ def generate_c_headers(
     restricts the output to one exported component while the common header
     still carries the payload types that component uses.
     """
+    reduction = resolve(reduction)
     package = prefix or reduction.package
     exported = list(reduction.components)
     if component is not None:

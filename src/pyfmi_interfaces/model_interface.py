@@ -43,21 +43,86 @@ class InterfaceAttribute:
 
 
 @dataclass(frozen=True, slots=True)
+class InterfaceEnumerationItem:
+    """One ``(name, value)`` item of an FMI enumeration definition."""
+
+    name: str
+    value: int
+
+    def to_dict(self) -> dict[str, object]:
+        return {"name": self.name, "value": self.value}
+
+
+@dataclass(frozen=True, slots=True)
+class InterfaceEnumeration:
+    """One named FMI enumeration type definition."""
+
+    name: str
+    items: tuple[InterfaceEnumerationItem, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "name": self.name,
+            "items": [item.to_dict() for item in self.items],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class InterfaceUnitBase:
+    """One base-unit factor of an FMI unit definition."""
+
+    name: str
+    value: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {"name": self.name, "value": self.value}
+
+
+@dataclass(frozen=True, slots=True)
+class InterfaceUnitDefinition:
+    """One FMI unit definition: a unit name and its base-unit factors."""
+
+    name: str
+    base_unit: tuple[InterfaceUnitBase, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "name": self.name,
+            "base_unit": [item.to_dict() for item in self.base_unit],
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class InterfaceField:
-    """One parameter or port payload field."""
+    """One parameter or port payload field.
+
+    ``unit``, ``display_unit``, and ``declared_type`` are producer-supplied
+    metadata; they are omitted from the canonical JSON when absent so an older
+    document without them renders the same bytes.
+    """
 
     name: str
     type_name: str
     array: int | None
     base_index: int
+    unit: str | None = None
+    display_unit: str | None = None
+    declared_type: str | None = None
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        data: dict[str, object] = {
             "name": self.name,
             "type_name": self.type_name,
             "array": self.array,
             "base_index": self.base_index,
         }
+        if self.unit is not None:
+            data["unit"] = self.unit
+        if self.display_unit is not None:
+            data["display_unit"] = self.display_unit
+        if self.declared_type is not None:
+            data["declared_type"] = self.declared_type
+        return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +156,9 @@ class InterfaceVariable:
     ``data_type`` is the FMI primitive; the canonical JSON spells the same value
     as ``data_type``. The ``start`` annotation follows the scalar contract, while
     an array variable may carry the list of its elements at runtime.
+    ``declared_type`` names the matching enumeration, and ``unit`` and
+    ``display_unit`` are producer-supplied metadata. ``declared_type`` and
+    ``display_unit`` are omitted from the canonical JSON when absent.
     """
 
     component: str
@@ -106,9 +174,11 @@ class InterfaceVariable:
     index: int
     member: str | None
     initial: str | None
+    declared_type: str | None = None
+    display_unit: str | None = None
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        data: dict[str, object] = {
             "name": self.name,
             "data_type": self.data_type,
             "causality": self.causality,
@@ -122,11 +192,20 @@ class InterfaceVariable:
             "unit": self.unit,
             "initial": self.initial,
         }
+        if self.declared_type is not None:
+            data["declared_type"] = self.declared_type
+        if self.display_unit is not None:
+            data["display_unit"] = self.display_unit
+        return data
 
 
 @dataclass(frozen=True, slots=True)
 class InterfaceComponent:
-    """One exported component and its complete static interface."""
+    """One exported component and its complete static interface.
+
+    ``enumerations`` and ``unit_definitions`` mirror the component's FMI type
+    and unit definitions; both are omitted from the canonical JSON when empty.
+    """
 
     name: str
     model_name: str
@@ -138,9 +217,11 @@ class InterfaceComponent:
     attributes: tuple[InterfaceAttribute, ...]
     capabilities: tuple[InterfaceAttribute, ...]
     initial_unknowns: tuple[int, ...] | None
+    enumerations: tuple[InterfaceEnumeration, ...] = ()
+    unit_definitions: tuple[InterfaceUnitDefinition, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        data: dict[str, object] = {
             "name": self.name,
             "model_name": self.model_name,
             "guid": self.guid,
@@ -156,6 +237,15 @@ class InterfaceComponent:
                 else list(self.initial_unknowns)
             ),
         }
+        if self.enumerations:
+            data["enumerations"] = [
+                item.to_dict() for item in self.enumerations
+            ]
+        if self.unit_definitions:
+            data["unit_definitions"] = [
+                item.to_dict() for item in self.unit_definitions
+            ]
+        return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,6 +441,64 @@ def _attributes(value: object, owner: str) -> tuple[InterfaceAttribute, ...]:
     )
 
 
+def _enumeration_item(value: object, owner: str) -> InterfaceEnumerationItem:
+    data = _object(value, owner)
+    return InterfaceEnumerationItem(
+        name=_str(_get(data, "name", owner), f"{owner}.name"),
+        value=_int(_get(data, "value", owner), f"{owner}.value"),
+    )
+
+
+def _enumeration(value: object, owner: str) -> InterfaceEnumeration:
+    data = _object(value, owner)
+    items = _array(_get(data, "items", owner), f"{owner}.items")
+    return InterfaceEnumeration(
+        name=_str(_get(data, "name", owner), f"{owner}.name"),
+        items=tuple(
+            _enumeration_item(item, f"{owner}.items[{index}]")
+            for index, item in enumerate(items)
+        ),
+    )
+
+
+def _enumerations(
+    value: object, owner: str
+) -> tuple[InterfaceEnumeration, ...]:
+    return tuple(
+        _enumeration(item, f"{owner}[{index}]")
+        for index, item in enumerate(_array(value, owner))
+    )
+
+
+def _unit_base(value: object, owner: str) -> InterfaceUnitBase:
+    data = _object(value, owner)
+    return InterfaceUnitBase(
+        name=_str(_get(data, "name", owner), f"{owner}.name"),
+        value=_str(_get(data, "value", owner), f"{owner}.value"),
+    )
+
+
+def _unit_definition(value: object, owner: str) -> InterfaceUnitDefinition:
+    data = _object(value, owner)
+    base = _array(_get(data, "base_unit", owner), f"{owner}.base_unit")
+    return InterfaceUnitDefinition(
+        name=_str(_get(data, "name", owner), f"{owner}.name"),
+        base_unit=tuple(
+            _unit_base(item, f"{owner}.base_unit[{index}]")
+            for index, item in enumerate(base)
+        ),
+    )
+
+
+def _unit_definitions(
+    value: object, owner: str
+) -> tuple[InterfaceUnitDefinition, ...]:
+    return tuple(
+        _unit_definition(item, f"{owner}[{index}]")
+        for index, item in enumerate(_array(value, owner))
+    )
+
+
 def _field(value: object, owner: str) -> InterfaceField:
     data = _object(value, owner)
     return InterfaceField(
@@ -358,6 +506,13 @@ def _field(value: object, owner: str) -> InterfaceField:
         type_name=_str(_get(data, "type_name", owner), f"{owner}.type_name"),
         array=_optional_int(_get(data, "array", owner), f"{owner}.array"),
         base_index=_int(_get(data, "base_index", owner), f"{owner}.base_index"),
+        unit=_optional_str(data.get("unit"), f"{owner}.unit"),
+        display_unit=_optional_str(
+            data.get("display_unit"), f"{owner}.display_unit"
+        ),
+        declared_type=_optional_str(
+            data.get("declared_type"), f"{owner}.declared_type"
+        ),
     )
 
 
@@ -412,7 +567,7 @@ def _variable(
         start_text=_optional_str(
             _get(data, "start_text", owner), f"{owner}.start_text"
         ),
-        unit=_optional_str(_get(data, "unit", owner), f"{owner}.unit"),
+        unit=_optional_str(data.get("unit"), f"{owner}.unit"),
         description=_optional_str(
             _get(data, "description", owner), f"{owner}.description"
         ),
@@ -422,6 +577,12 @@ def _variable(
         ),
         initial=_optional_str(
             _get(data, "initial", owner), f"{owner}.initial"
+        ),
+        declared_type=_optional_str(
+            data.get("declared_type"), f"{owner}.declared_type"
+        ),
+        display_unit=_optional_str(
+            data.get("display_unit"), f"{owner}.display_unit"
         ),
     )
 
@@ -467,6 +628,12 @@ def _component(value: object, owner: str) -> InterfaceComponent:
                     _array(unknowns, f"{owner}.initial_unknowns")
                 )
             )
+        ),
+        enumerations=_enumerations(
+            data.get("enumerations", []), f"{owner}.enumerations"
+        ),
+        unit_definitions=_unit_definitions(
+            data.get("unit_definitions", []), f"{owner}.unit_definitions"
         ),
     )
 
@@ -565,10 +732,14 @@ __all__ = [
     "JSONValue",
     "InterfaceAttribute",
     "InterfaceComponent",
+    "InterfaceEnumeration",
+    "InterfaceEnumerationItem",
     "InterfaceExperiment",
     "InterfaceField",
     "InterfaceIdentity",
     "InterfacePort",
+    "InterfaceUnitBase",
+    "InterfaceUnitDefinition",
     "InterfaceVariable",
     "ModelIndex",
     "ModelInterface",

@@ -39,6 +39,8 @@ from pyssp_standard.standard.fmi2.model import (
     Fmi2ModelDescriptionDocument,
     Fmi2ModelStructure,
     Fmi2ScalarVariable,
+    Fmi2TypeDefinition,
+    Fmi2Unit,
     Fmi2Unknown,
 )
 from pyssp_standard.standard.fmi2.validation import Fmi2ModelDescriptionValidator
@@ -47,6 +49,7 @@ from pyfmi_interfaces.core import (
     Component,
     Experiment,
     Reduction,
+    resolve,
     select_component,
 )
 from pyfmi_interfaces.core.annotations import Annotation, AnnotationError
@@ -99,8 +102,11 @@ def model_description_document(
     variable's ``unit``/``initial`` are producer-supplied passthrough values,
     emitted verbatim and never invented here.
     """
+    reduction = resolve(reduction)
     if isinstance(component, str):
         component = select_component(reduction, component)
+    else:
+        component = select_component(reduction, component.name)
     identity = reduction.identity
     experiment = (
         default_experiment(reduction.experiment)
@@ -137,6 +143,21 @@ def model_description_document(
             model_identifier=component.name,
             extra_attributes=dict(component.capabilities),
         ),
+        unit_definitions=[
+            Fmi2Unit(name=definition.name, base_unit=dict(definition.base_unit))
+            for definition in component.unit_definitions
+        ],
+        type_definitions=[
+            Fmi2TypeDefinition(
+                name=enumeration.name,
+                type_name="Enumeration",
+                enumeration_items=[
+                    {"name": item_name, "value": str(item_value)}
+                    for item_name, item_value in enumeration.items
+                ],
+            )
+            for enumeration in component.enumerations
+        ],
         variables=[
             Fmi2ScalarVariable(
                 name=variable.name,
@@ -146,8 +167,20 @@ def model_description_document(
                 causality=variable.causality,
                 variability=variable.variability,
                 start=variable.start_text,
-                unit=variable.unit,
+                # FMI 2.0 Enumeration has no unit/displayUnit attributes.
+                unit=(
+                    variable.unit
+                    if variable.type_name != "Enumeration"
+                    else None
+                ),
                 initial=variable.initial,
+                declared_type=variable.declared_type,
+                type_attributes=(
+                    {"displayUnit": variable.display_unit}
+                    if variable.display_unit is not None
+                    and variable.type_name != "Enumeration"
+                    else {}
+                ),
             )
             for variable in component.variables
         ],
@@ -168,6 +201,7 @@ def render_model_description(
     include_generation_time: bool = True,
 ) -> str:
     """Serialize and validate one component's model description."""
+    reduction = resolve(reduction)
     document = model_description_document(
         reduction,
         component,
@@ -203,6 +237,7 @@ def generate_model_description(
     if generation_time is not None:
         format_generation_time(generation_time)
 
+    reduction = resolve(reduction)
     selected = list(reduction.components)
     if component is not None:
         selected = [select_component(reduction, component)]

@@ -43,11 +43,13 @@ from pyfmi_interfaces import (
 )
 from pyfmi_interfaces.core.model import (
     Component,
+    Enumeration,
     Experiment,
     ExportIdentity,
     Field,
     PortGroup,
     Reduction,
+    UnitDefinition,
     Variable,
 )
 from pyfmi_interfaces.model_interface import ModelInterface
@@ -623,3 +625,230 @@ def test_unknown_component_is_refused_by_each_generator(
             component="Missing",
             **options,
         )
+
+
+def _metadata_component() -> Component:
+    """One component carrying an enum, unit definitions, and unit metadata.
+
+    Every value reference is left ``None`` so the artifacts must agree on the
+    numbering the exporters derive, not on numbers supplied here.
+    """
+    return Component(
+        name="Thermal",
+        doc=None,
+        parameters=(
+            Field("temperature", "Real", unit="K", display_unit="degC"),
+            Field("mode", "Enumeration", declared_type="Mode"),
+        ),
+        ports=(
+            PortGroup(
+                name="u",
+                definition="Signal",
+                direction="in",
+                causality="input",
+                fields=(
+                    Field("value", "Real", unit="K", display_unit="degC"),
+                ),
+                doc=None,
+            ),
+            PortGroup(
+                name="y",
+                definition="Signal",
+                direction="out",
+                causality="output",
+                fields=(
+                    Field("value", "Real", unit="K", display_unit="degC"),
+                ),
+                doc=None,
+            ),
+        ),
+        variables=(
+            Variable(
+                name="temperature",
+                type_name="Real",
+                causality="parameter",
+                variability="fixed",
+                value_reference=None,
+                index=None,
+                member="temperature",
+                start=273.15,
+                start_text="273.15",
+                unit="K",
+                display_unit="degC",
+            ),
+            Variable(
+                name="mode",
+                type_name="Enumeration",
+                causality="parameter",
+                variability="fixed",
+                value_reference=None,
+                index=None,
+                member="mode",
+                start=1,
+                start_text="1",
+                declared_type="Mode",
+            ),
+            Variable(
+                name="u",
+                type_name="Real",
+                causality="input",
+                variability=None,
+                value_reference=None,
+                index=None,
+                member="u.value",
+                start=0.0,
+                start_text="0",
+                unit="K",
+                display_unit="degC",
+            ),
+            Variable(
+                name="y",
+                type_name="Real",
+                causality="output",
+                variability=None,
+                value_reference=None,
+                index=None,
+                member="y.value",
+                unit="K",
+                display_unit="degC",
+            ),
+        ),
+        enumerations=(Enumeration("Mode", (("Off", 0), ("On", 1))),),
+        unit_definitions=(UnitDefinition("K", (("K", "1"),)),),
+    )
+
+
+def _metadata_reduction() -> Reduction:
+    return Reduction(
+        components=(_metadata_component(),),
+        identity=ExportIdentity("Root", False),
+        package="Demo",
+        experiment=Experiment(start_time=0.0, stop_time=1.0),
+        root="Root",
+    )
+
+
+def test_enum_units_and_auto_references_agree_across_all_six(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: one writer loses an enum, a unit, or the VR numbering."""
+    paths = _generate_all(_metadata_reduction(), tmp_path)
+    interface = ModelInterface.from_json(paths["python"][1])
+    python = interface.components[0]
+
+    header = tmp_path / "c" / "Demo_Thermal.h"
+    _, enum_by_name, _ = _c_enum_and_info(header)
+    xml_root = ET.fromstring(
+        (
+            tmp_path
+            / "model-description"
+            / "Thermal"
+            / "modelDescription.xml"
+        ).read_text(encoding="utf-8")
+    )
+    xml_variables = _xml_variables(xml_root)
+    xml_vrs = [entry[4] for entry in xml_variables]
+    python_vrs = [variable.value_reference for variable in python.variables]
+
+    assert python_vrs == [0, 1, 2, 3]
+    assert [variable.index for variable in python.variables] == [1, 2, 3, 4]
+    assert xml_vrs == python_vrs == list(enum_by_name.values())
+
+    simple_type = xml_root.find("TypeDefinitions/SimpleType")
+    assert simple_type is not None
+    assert simple_type.attrib["name"] == "Mode"
+    assert [
+        item.attrib
+        for item in simple_type.findall("Enumeration/Item")
+    ] == [
+        {"name": "Off", "value": "0"},
+        {"name": "On", "value": "1"},
+    ]
+
+    header_text = header.read_text(encoding="utf-8")
+    assert "typedef enum Demo_Thermal_Mode {" in header_text
+    assert "DEMO_THERMAL_MODE_OFF = 0," in header_text
+    assert "DEMO_THERMAL_MODE_ON = 1," in header_text
+
+    modelica_generated = (
+        tmp_path / "modelica" / "GeneratedInterfaces" / "GeneratedInterfaces.mo"
+    ).read_text(encoding="utf-8")
+    modelica_interface = (
+        tmp_path / "modelica" / "GeneratedInterfaces" / "Thermal_Interface.mo"
+    ).read_text(encoding="utf-8")
+    assert "type Mode = enumeration(Off, On);" in modelica_generated
+    assert 'Real value(unit="K", displayUnit="degC");' in modelica_generated
+    assert (
+        'parameter Real temperature(unit="K", displayUnit="degC") = 273.15;'
+        in modelica_interface
+    )
+
+    sysml_text = (tmp_path / "sysml" / "Demo.sysml").read_text(encoding="utf-8")
+    assert (
+        "  enum def Mode {\n"
+        "    Off = 0;\n"
+        "    On = 1;\n"
+        "  }"
+    ) in sysml_text
+    assert (
+        "    attribute temperature : Real = 273.15 {\n"
+        '      attribute unit = "K";\n'
+        '      attribute displayUnit = "degC";\n'
+        "    }"
+    ) in sysml_text
+
+    assert [
+        (item.name, item.value) for item in python.enumerations[0].items
+    ] == [("Off", 0), ("On", 1)]
+    assert python.enumerations[0].name == "Mode"
+
+    temperature_xml = next(
+        element
+        for element in xml_root.findall("ModelVariables/ScalarVariable")
+        if element.attrib["name"] == "temperature"
+    )
+    temperature_real = temperature_xml.find("Real")
+    assert temperature_real is not None
+    assert temperature_real.attrib["unit"] == "K"
+    assert temperature_real.attrib["displayUnit"] == "degC"
+    assert (
+        '{DEMO_THERMAL_VR_TEMPERATURE, DEMO_DATA_REAL, true, "K", "degC"},'
+        in header_text
+    )
+
+    python_temperature = next(
+        variable
+        for variable in python.variables
+        if variable.name == "temperature"
+    )
+    assert python_temperature.unit == "K"
+    assert python_temperature.display_unit == "degC"
+    python_field = next(
+        field for field in python.parameters if field.name == "temperature"
+    )
+    assert python_field.unit == "K"
+    assert python_field.display_unit == "degC"
+
+    unit = xml_root.find("UnitDefinitions/Unit")
+    assert unit is not None
+    assert unit.attrib["name"] == "K"
+    base_unit = unit.find("BaseUnit")
+    assert base_unit is not None
+    assert base_unit.attrib == {"K": "1"}
+
+    definition = python.unit_definitions[0]
+    assert definition.name == "K"
+    assert [(base.name, base.value) for base in definition.base_unit] == [
+        ("K", "1")
+    ]
+
+    mode_xml = next(
+        element
+        for element in xml_root.findall("ModelVariables/ScalarVariable")
+        if element.attrib["name"] == "mode"
+    )
+    mode_enumeration = mode_xml.find("Enumeration")
+    assert mode_enumeration is not None
+    assert mode_enumeration.attrib["declaredType"] == "Mode"
+    assert "unit" not in mode_enumeration.attrib
+    assert "displayUnit" not in mode_enumeration.attrib

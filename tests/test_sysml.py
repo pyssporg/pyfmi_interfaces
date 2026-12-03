@@ -15,6 +15,7 @@ import pytest
 from pyfmi_interfaces import generate_sysml
 from pyfmi_interfaces.core.model import (
     Component,
+    Enumeration,
     Experiment,
     ExportIdentity,
     Field,
@@ -220,6 +221,171 @@ def test_two_runs_are_byte_identical(tmp_path: Path) -> None:
     assert (first / "Demo.sysml").read_bytes() == (
         second / "Demo.sysml"
     ).read_bytes()
+
+
+def _metadata_component() -> Component:
+    return Component(
+        name="Scale",
+        doc=None,
+        parameters=(
+            Field("gain", "Real"),
+            Field("setting", "Enumeration", declared_type="Mode"),
+        ),
+        ports=(
+            PortGroup(
+                name="u",
+                definition="Signal",
+                direction="in",
+                causality="input",
+                fields=(Field("value", "Real", unit="m/s"),),
+                doc=None,
+            ),
+            PortGroup(
+                name="mode",
+                definition="ModePort",
+                direction="in",
+                causality="input",
+                fields=(Field("value", "Enumeration", declared_type="Mode"),),
+                doc=None,
+            ),
+        ),
+        variables=(
+            Variable(
+                name="gain",
+                type_name="Real",
+                causality="parameter",
+                variability="fixed",
+                description=None,
+                member="gain",
+                start=2.0,
+                start_text="2.0",
+                unit="K",
+                display_unit="degC",
+            ),
+            Variable(
+                name="setting",
+                type_name="Enumeration",
+                causality="parameter",
+                variability="discrete",
+                description=None,
+                member="setting",
+                declared_type="Mode",
+            ),
+            Variable(
+                name="u",
+                type_name="Real",
+                causality="input",
+                variability=None,
+                description=None,
+                member="u.value",
+                start=0.0,
+                start_text="0",
+                unit="m/s",
+            ),
+            Variable(
+                name="mode",
+                type_name="Enumeration",
+                causality="input",
+                variability="discrete",
+                description=None,
+                member="mode.value",
+                start=0,
+                start_text="0",
+                declared_type="Mode",
+            ),
+        ),
+        enumerations=(
+            Enumeration(name="Mode", items=(("Off", 0), ("On", 1))),
+        ),
+    )
+
+
+def _metadata_reduction() -> Reduction:
+    return Reduction(
+        components=(_metadata_component(),),
+        identity=ExportIdentity("Scale", True),
+        package="Demo",
+        experiment=None,
+        root=None,
+    )
+
+
+def test_enumeration_definitions_are_emitted() -> None:
+    assert (
+        "  enum def Mode {\n"
+        "    Off = 0;\n"
+        "    On = 1;\n"
+        "  }"
+    ) in render_sysml(_metadata_reduction())
+
+
+def test_enum_typed_members_use_the_declared_type() -> None:
+    text = render_sysml(_metadata_reduction())
+
+    assert "  port def ModePort {\n    attribute value : Mode;\n  }" in text
+    assert "    attribute setting : Mode;" in text
+
+
+def test_units_are_emitted_from_fields_and_variables() -> None:
+    text = render_sysml(_metadata_reduction())
+
+    assert (
+        '  port def Signal {\n'
+        '    attribute value : Real {\n'
+        '      attribute unit = "m/s";\n'
+        '    }\n'
+        '  }'
+    ) in text
+    assert (
+        "    attribute gain : Real = 2.0 {\n"
+        '      attribute unit = "K";\n'
+        '      attribute displayUnit = "degC";\n'
+        "    }"
+    ) in text
+
+
+def test_enumeration_names_and_items_are_escaped() -> None:
+    component = replace(
+        _component(),
+        parameters=(),
+        ports=(),
+        variables=(),
+        enumerations=(
+            Enumeration(name="part", items=(("in", 0), ("On", 1))),
+        ),
+    )
+    reduction = replace(_reduction(), components=(component,))
+
+    assert (
+        "  enum def 'part' {\n"
+        "    'in' = 0;\n"
+        "    On = 1;\n"
+        "  }"
+    ) in render_sysml(reduction)
+
+
+def test_sysmlpy_accepts_enum_and_unit_metadata(tmp_path: Path) -> None:
+    """Drift caught: the enum or unit view is not valid SysML v2."""
+    sysmlpy = pytest.importorskip(
+        "sysmlpy", reason="sysmlpy parser is not installed"
+    )
+
+    path = generate_sysml(_metadata_reduction(), tmp_path)[0]
+
+    sysmlpy.loads(path.read_text(encoding="utf-8"))
+
+
+def test_pycps_sysml2_accepts_enum_and_unit_metadata(
+    tmp_path: Path,
+) -> None:
+    """Drift caught: the enum or unit view is not valid per the pycps parser."""
+    pycps_sysml2 = pytest.importorskip(
+        "pycps_sysml2", reason="pycps_sysml2 parser is not installed"
+    )
+
+    path = generate_sysml(_metadata_reduction(), tmp_path)[0]
+
+    assert pycps_sysml2.load(path) is not None
 
 
 def _quoted_component() -> Component:

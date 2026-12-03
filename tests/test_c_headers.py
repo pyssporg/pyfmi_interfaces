@@ -11,10 +11,12 @@ import pytest
 from pyfmi_interfaces import generate_c_headers
 from pyfmi_interfaces.core.model import (
     Component,
+    Enumeration,
     ExportIdentity,
     Field,
     PortGroup,
     Reduction,
+    UnitDefinition,
     Variable,
 )
 
@@ -113,6 +115,101 @@ def _mixed_reduction() -> Reduction:
     )
 
 
+def _enumeration_reduction() -> Reduction:
+    """An enum parameter, a unit-bearing input, and authored definitions."""
+    component = Component(
+        name="Echo",
+        doc=None,
+        parameters=(Field("mode", "Enumeration", declared_type="Mode"),),
+        ports=(
+            PortGroup(
+                name="u",
+                definition="Command",
+                direction="in",
+                causality="input",
+                fields=(
+                    Field("level", "Real", unit="m", display_unit="cm"),
+                ),
+                doc=None,
+            ),
+        ),
+        variables=(
+            Variable(
+                name="mode",
+                type_name="Enumeration",
+                causality="parameter",
+                variability="fixed",
+                value_reference=0,
+                index=1,
+                description=None,
+                member="mode",
+                start=1,
+                start_text="1",
+                declared_type="Mode",
+            ),
+            Variable(
+                name="u.level",
+                type_name="Real",
+                causality="input",
+                variability=None,
+                value_reference=1,
+                index=2,
+                description=None,
+                member="u.level",
+                start=0.0,
+                start_text="0",
+                unit="m",
+                display_unit="cm",
+            ),
+        ),
+        enumerations=(
+            Enumeration(
+                "Mode",
+                (("Off", 0), ("On", 1), ("Auto", 7)),
+            ),
+        ),
+        unit_definitions=(UnitDefinition("m", (("meter", "1"),)),),
+    )
+    return Reduction(
+        components=(component,),
+        identity=ExportIdentity("Root", False),
+        package="Demo",
+    )
+
+
+def test_enumeration_items_are_namespaced_c_constants(tmp_path: Path) -> None:
+    """Drift caught: enum items or their authored values are dropped."""
+    generate_c_headers(_enumeration_reduction(), tmp_path)
+
+    common = (tmp_path / "Demo_InterfaceCommon.h").read_text(encoding="utf-8")
+    component = (tmp_path / "Demo_Echo.h").read_text(encoding="utf-8")
+
+    assert "DEMO_DATA_ENUMERATION = 5," in common
+    assert "typedef enum Demo_Echo_Mode {" in component
+    assert "DEMO_ECHO_MODE_OFF = 0," in component
+    assert "DEMO_ECHO_MODE_ON = 1," in component
+    assert "DEMO_ECHO_MODE_AUTO = 7," in component
+    assert "DEMO_ECHO_VR_MODE = 0," in component
+    assert (
+        "{DEMO_ECHO_VR_MODE, DEMO_DATA_ENUMERATION, true, \"\", \"\"},"
+        in component
+    )
+
+
+def test_unit_and_display_unit_are_emitted_in_vr_info(tmp_path: Path) -> None:
+    """Drift caught: a supplied unit never reaches the C table."""
+    generate_c_headers(_enumeration_reduction(), tmp_path)
+
+    component = (tmp_path / "Demo_Echo.h").read_text(encoding="utf-8")
+
+    assert "  const char* unit;" in component
+    assert "  const char* display_unit;" in component
+    assert (
+        '{DEMO_ECHO_VR_U_LEVEL, DEMO_DATA_REAL, true, "m", "cm"},'
+        in component
+    )
+
+
 def test_string_port_field_uses_dual_c_and_cpp_storage(tmp_path: Path) -> None:
     """Drift caught: a String field is only C++ or only C storage."""
     generate_c_headers(_string_reduction(), tmp_path)
@@ -143,23 +240,27 @@ def test_c_headers_compile_in_c_and_cpp(
     if shutil.which(compiler) is None:
         pytest.skip(f"{compiler} is not available")
 
-    generate_c_headers(_mixed_reduction(), tmp_path)
-
     language = "c" if compiler == "gcc" else "c++"
-    for name in ("Demo_InterfaceCommon.h", "Demo_Echo.h"):
-        result = subprocess.run(
-            [
-                compiler,
-                f"-std={standard}",
-                "-x",
-                language,
-                "-fsyntax-only",
-                "-I",
-                str(tmp_path),
-                str(tmp_path / name),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert result.returncode == 0, f"{name}:\n{result.stderr}"
+    for label, reduction in (
+        ("mixed", _mixed_reduction()),
+        ("enumeration", _enumeration_reduction()),
+    ):
+        directory = tmp_path / label
+        generate_c_headers(reduction, directory)
+        for name in ("Demo_InterfaceCommon.h", "Demo_Echo.h"):
+            result = subprocess.run(
+                [
+                    compiler,
+                    f"-std={standard}",
+                    "-x",
+                    language,
+                    "-fsyntax-only",
+                    "-I",
+                    str(directory),
+                    str(directory / name),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert result.returncode == 0, f"{label}/{name}:\n{result.stderr}"

@@ -11,7 +11,34 @@ unit's experiment.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+from pyfmi_interfaces.core.spelling import (
+    DISCRETE_TYPES,
+    INPUT_START,
+    format_start,
+)
+
+
+@dataclass(frozen=True)
+class Enumeration:
+    """One named FMI ``Enumeration`` type definition.
+
+    ``name`` is the FMI ``declaredType`` a variable references; ``items`` maps
+    each item name to its integer value in declaration order. The caller authors
+    both; this package emits them verbatim and never invents an item.
+    """
+
+    name: str
+    items: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
+class UnitDefinition:
+    """One FMI ``UnitDefinitions`` entry: a unit name and its base units."""
+
+    name: str
+    base_unit: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -19,13 +46,18 @@ class Field:
     """One declared member: a scalar, or a fixed-length array.
 
     ``base_index`` shifts the emitted ``[i]`` suffixes; the default 0 keeps the
-    FMI 0-based convention, 1 targets OMC-built Modelica FMUs.
+    FMI 0-based convention, 1 targets OMC-built Modelica FMUs. ``unit`` and
+    ``display_unit`` are producer-supplied and pass through to the variables the
+    convenience builders derive from this field.
     """
 
     name: str
     type_name: str
     array: int | None = None
     base_index: int = 0
+    unit: str | None = None
+    display_unit: str | None = None
+    declared_type: str | None = None
 
     def members(self) -> list[tuple[str, str]]:
         """``(fmi_suffix, member_expression)`` for every element.
@@ -49,22 +81,30 @@ class Variable:
 
     ``start`` is the authored typed value (the neutral ``INPUT_START`` value
     for an input); ``start_text`` is that value already formatted for FMI, so no
-    generator formats a value. ``unit`` and ``initial`` are producer-supplied
-    FMI attributes passed through verbatim; the library never invents them.
+    generator formats a value. ``unit``, ``display_unit``, and ``initial`` are
+    producer-supplied FMI attributes passed through verbatim; the library never
+    invents them. ``declared_type`` names the matching :class:`Enumeration` when
+    ``type_name`` is ``"Enumeration"``.
+
+    ``value_reference`` and ``index`` may be left ``None``; :func:`resolve`
+    fills them before export. A supplied ``value_reference`` is kept and
+    reserved; ``index`` is always the 1-based declaration position.
     """
 
     name: str
     type_name: str
     causality: str
     variability: str | None
-    value_reference: int
-    index: int
-    description: str | None
-    member: str
+    value_reference: int | None = None
+    index: int | None = None
+    description: str | None = None
+    member: str = ""
     start: object | None = None
     start_text: str | None = None
     unit: str | None = None
     initial: str | None = None
+    declared_type: str | None = None
+    display_unit: str | None = None
 
     @property
     def writable(self) -> bool:
@@ -117,6 +157,8 @@ class Component:
     producer-supplied extra FMI interface attributes, already formatted, emitted
     verbatim. ``initial_unknowns`` overrides the ``ModelStructure``
     ``InitialUnknowns`` indices; ``None`` keeps the output-derived default.
+    ``enumerations`` and ``unit_definitions`` are the component's FMI type and
+    unit definitions, emitted verbatim.
     """
 
     name: str
@@ -127,6 +169,8 @@ class Component:
     attributes: tuple[tuple[str, object], ...] = ()
     capabilities: tuple[tuple[str, str], ...] = ()
     initial_unknowns: tuple[int, ...] | None = None
+    enumerations: tuple[Enumeration, ...] = ()
+    unit_definitions: tuple[UnitDefinition, ...] = ()
 
     @property
     def outputs(self) -> tuple[Variable, ...]:
@@ -135,6 +179,140 @@ class Component:
     @property
     def vr_count(self) -> int:
         return len(self.variables)
+
+    def with_variable(self, variable: Variable) -> Component:
+        """Return a copy with ``variable`` appended to the variable set."""
+        return replace(self, variables=self.variables + (variable,))
+
+    def with_variables(self, *variables: Variable) -> Component:
+        """Return a copy with every argument appended to the variable set."""
+        return replace(self, variables=self.variables + variables)
+
+    def without_variable(self, name: str) -> Component:
+        """Return a copy without the variable named ``name``."""
+        remaining = tuple(v for v in self.variables if v.name != name)
+        if len(remaining) == len(self.variables):
+            raise ValueError(
+                f"No variable named {name!r} in component {self.name!r}"
+            )
+        return replace(self, variables=remaining)
+
+    def with_parameter(self, field: Field, **values: object) -> Component:
+        """Return a copy with a parameter field and its variables appended.
+
+        ``values`` are forwarded to :func:`parameter_variables`; the field's
+        unit and display unit are the defaults.
+        """
+        return replace(
+            self,
+            parameters=self.parameters + (field,),
+            variables=self.variables + parameter_variables(field, **values),
+        )
+
+    def with_port(self, port: PortGroup) -> Component:
+        """Return a copy with a port and its derived variables appended."""
+        return replace(
+            self,
+            ports=self.ports + (port,),
+            variables=self.variables + port_variables(port),
+        )
+
+
+def parameter_variables(
+    field: Field,
+    *,
+    start: object | None = None,
+    start_text: str | None = None,
+    unit: str | None = None,
+    display_unit: str | None = None,
+    description: str | None = None,
+    initial: str | None = None,
+    variability: str | None = "fixed",
+) -> tuple[Variable, ...]:
+    """Build the parameter variables for one field, one per array element.
+
+    ``start`` and ``start_text`` may be a per-element sequence matching the
+    array length; a scalar applies to every element. ``unit`` and
+    ``display_unit`` default to the field's values.
+    """
+    unit = field.unit if unit is None else unit
+    display_unit = field.display_unit if display_unit is None else display_unit
+    starts = _per_element(start, field.array)
+    texts = _per_element(start_text, field.array)
+    variables: list[Variable] = []
+    for position, (suffix, member) in enumerate(field.members()):
+        element_start = starts[position]
+        element_text = texts[position]
+        if element_text is None and element_start is not None:
+            element_text = format_start(field.type_name, element_start)
+        variables.append(
+            Variable(
+                name=f"{field.name}{suffix}",
+                type_name=field.type_name,
+                causality="parameter",
+                variability=variability,
+                description=description,
+                member=member,
+                start=element_start,
+                start_text=element_text,
+                unit=unit,
+                initial=initial,
+                declared_type=field.declared_type,
+                display_unit=display_unit,
+            )
+        )
+    return tuple(variables)
+
+
+def port_variables(port: PortGroup) -> tuple[Variable, ...]:
+    """Build the scalar variables a port contributes, one per field element.
+
+    A scalar ``value`` member takes the port name; every other member is named
+    ``<port>.<field>[i]``. ``out`` is an output; ``in``, ``inout``, and
+    undirected ports are inputs. Inputs carry the neutral start of their
+    primitive, outputs none.
+    """
+    causality = "output" if port.direction == "out" else "input"
+    variables: list[Variable] = []
+    for field in port.fields:
+        for suffix, member in field.members():
+            if field.name == "value" and not suffix:
+                name = port.name
+            else:
+                name = f"{port.name}.{field.name}{suffix}"
+            start = None
+            start_text = None
+            if causality == "input":
+                start = INPUT_START.get(field.type_name)
+                start_text = format_start(field.type_name, start)
+            variables.append(
+                Variable(
+                    name=name,
+                    type_name=field.type_name,
+                    causality=causality,
+                    variability=(
+                        "discrete"
+                        if field.type_name in DISCRETE_TYPES
+                        else None
+                    ),
+                    description=port.doc,
+                    member=f"{port.name}.{member}",
+                    start=start,
+                    start_text=start_text,
+                    unit=field.unit,
+                    declared_type=field.declared_type,
+                    display_unit=field.display_unit,
+                )
+            )
+    return tuple(variables)
+
+
+def _per_element(value: object, array: int | None) -> tuple[object | None, ...]:
+    if array is None:
+        return (value,)
+    if isinstance(value, (list, tuple)) and len(value) == array:
+        return tuple(value)
+    return (value,) * array
 
 
 @dataclass(frozen=True)
@@ -200,6 +378,111 @@ class Reduction:
     root: str | None = None
     attributes: tuple[tuple[str, object], ...] = ()
     generation_tool: str | None = None
+
+    def with_component(self, component: Component) -> Reduction:
+        """Return a copy with ``component`` appended."""
+        return replace(self, components=self.components + (component,))
+
+    def without_component(self, name: str) -> Reduction:
+        """Return a copy without the component named ``name``."""
+        remaining = tuple(c for c in self.components if c.name != name)
+        if len(remaining) == len(self.components):
+            raise ValueError(f"No component named {name!r}")
+        return replace(self, components=remaining)
+
+
+def resolve(reduction: Reduction) -> Reduction:
+    """Fill every variable's value reference and index, then return the copy.
+
+    A supplied ``value_reference`` is reserved and kept; each ``None`` takes the
+    smallest free non-negative integer in declaration order, so appending a
+    variable never renumbers existing ones. ``index`` is always the 1-based
+    declaration position. Exporters call this once at entry, so they read
+    concrete integers and never re-derive the numbering themselves.
+    """
+    components: list[Component] = []
+    for component in reduction.components:
+        _check_component_definitions(component)
+        components.append(
+            replace(component, variables=_resolve_variables(component.variables))
+        )
+    return replace(reduction, components=tuple(components))
+
+
+def _resolve_variables(variables: tuple[Variable, ...]) -> tuple[Variable, ...]:
+    reserved = {
+        variable.value_reference
+        for variable in variables
+        if variable.value_reference is not None
+    }
+    used = set(reserved)
+    next_free = 0
+    resolved: list[Variable] = []
+    for position, variable in enumerate(variables, start=1):
+        reference = variable.value_reference
+        if reference is None:
+            while next_free in used:
+                next_free += 1
+            reference = next_free
+            used.add(reference)
+            next_free += 1
+        resolved.append(replace(variable, value_reference=reference, index=position))
+    return tuple(resolved)
+
+
+def _check_component_definitions(component: Component) -> None:
+    enumerations: set[str] = set()
+    for enumeration in component.enumerations:
+        if enumeration.name in enumerations:
+            raise ValueError(
+                f"duplicate enumeration name {enumeration.name!r} in component "
+                f"{component.name!r}"
+            )
+        enumerations.add(enumeration.name)
+        if not enumeration.items:
+            raise ValueError(
+                f"enumeration {enumeration.name!r} in component "
+                f"{component.name!r} needs at least one item"
+            )
+        item_names: set[str] = set()
+        item_values: set[int] = set()
+        for item_name, item_value in enumeration.items:
+            if item_name in item_names:
+                raise ValueError(
+                    f"duplicate item {item_name!r} in enumeration "
+                    f"{enumeration.name!r}"
+                )
+            if item_value in item_values:
+                raise ValueError(
+                    f"duplicate value {item_value!r} in enumeration "
+                    f"{enumeration.name!r}"
+                )
+            item_names.add(item_name)
+            item_values.add(item_value)
+
+    unit_names: set[str] = set()
+    for definition in component.unit_definitions:
+        if definition.name in unit_names:
+            raise ValueError(
+                f"duplicate unit definition {definition.name!r} in component "
+                f"{component.name!r}"
+            )
+        unit_names.add(definition.name)
+
+    for variable in component.variables:
+        if variable.type_name != "Enumeration":
+            continue
+        if variable.declared_type is None:
+            raise ValueError(
+                f"enumeration variable {variable.name!r} in component "
+                f"{component.name!r} needs declared_type"
+            )
+        if variable.declared_type not in enumerations:
+            raise ValueError(
+                f"enumeration variable {variable.name!r} in component "
+                f"{component.name!r} references unknown enumeration "
+                f"{variable.declared_type!r}"
+            )
 
 
 def check_unique(reduction: Reduction) -> None:

@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from pyfmi_interfaces.core.model import Reduction, check_unique
+from pyfmi_interfaces.core.model import Reduction, check_unique, resolve
 
 #: A representation name is a registry key and an ``export_all`` directory.
 #: Reject separators and the two special directory entries.
@@ -85,6 +85,7 @@ def export(
     **options: object,
 ) -> list[Path]:
     """Write one representation of ``reduction`` with its exporter options."""
+    reduction = resolve(reduction)
     check_unique(reduction)
     return _get(representation).export(reduction, output_dir, **options)
 
@@ -114,6 +115,7 @@ def export_all(
     for name in selected:
         _get(name)
 
+    reduction = resolve(reduction)
     check_unique(reduction)
 
     per_name = options or {}
