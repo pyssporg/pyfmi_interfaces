@@ -1,14 +1,18 @@
 """Modelica interface packages generated from a reduction.
 
-The connector set is the Modelica mirror of the FMI interface: one ``connector``
-per distinct port definition used by the one exported component, with the same
-fields in the same order the FMI reduction uses. The names are configuration,
-not constants: the root package, the enclosing ``within`` clause, and the
-subpackage layout are arguments, and nothing domain-specific is emitted.
+The connector set is the Modelica mirror of the structured part of the FMI
+interface: one ``connector`` per distinct structured port definition used by
+the one exported component, with the same fields in the same order the FMI
+reduction uses. A flat port, whose one scalar variable is named after the port,
+needs no connector type; it is a bare scalar declaration in the partial model.
+The names are configuration, not constants: the root package, the enclosing
+``within`` clause, and the subpackage layout are arguments, and nothing
+domain-specific is emitted.
 
 Per exported component the package carries two more files: ``<Name>_Interface``,
-a ``partial model`` holding the parameters and one connector instance per port,
-and ``<Name>``, a model the generator creates once and never rewrites. The
+a ``partial model`` holding the parameters, one bare scalar per flat port, and
+one connector instance per structured port, and ``<Name>``, a model the
+generator creates once and never rewrites. The
 partial model is the generated plumbing; the model is the implementer's logic,
 the Modelica counterpart of the C++ model file. A ``partial model`` is exempt
 from balance checking, so the generated half always checks clean while the
@@ -33,8 +37,10 @@ from pathlib import Path
 from pyfmi_interfaces.core import (
     Component,
     Field,
+    PortGroup,
     Reduction,
     modelica_type,
+    port_is_flat,
     resolve,
 )
 
@@ -263,12 +269,38 @@ def _parameter_declarations(component: Component) -> list[str]:
     return lines
 
 
+def _flat_port_text(port: PortGroup) -> str:
+    """One flat port as a bare scalar declaration, without indent or terminator.
+
+    A flat port contributes one variable named after the port, so its single
+    field carries the type and unit attributes, and the declaration is named
+    for the port rather than the field.
+    """
+    field = port.fields[0]
+    if field.type_name == "Enumeration":
+        if field.declared_type is None:
+            raise ValueError(
+                f"enumeration field {field.name!r} needs a declared_type"
+            )
+        type_name = f"{GENERATED}.{_instance_name(field.declared_type)}"
+    else:
+        type_name = modelica_type(field.type_name)
+    modifiers = _unit_modifiers(field.unit, field.display_unit)
+    return (
+        f"{port.modelica_qualifier}{type_name} "
+        f"{_instance_name(port.name)}{modifiers}"
+    )
+
+
 def _interface_text(parent: str, component: Component) -> str:
     """The generated ``partial model`` holding one component's plumbing."""
     name = _interface_model_name(component)
     lines = [f"within {parent};", "", f"partial model {name}"]
     lines.extend(_parameter_declarations(component))
     for port in component.ports:
+        if port_is_flat(port):
+            lines.append(f"{INDENT}{_flat_port_text(port)};")
+            continue
         lines.append(
             f"{INDENT}{port.modelica_qualifier}{GENERATED}.{port.definition} "
             f"{_instance_name(port.name)};"
@@ -348,6 +380,7 @@ def _generated_text(
     parent: str,
     definitions: dict[str, tuple[Field, ...]],
     enumerations: dict[str, tuple[tuple[str, int], ...]],
+    flat_definitions: set[str],
 ) -> str:
     lines = [f"within {parent};", f"package {GENERATED}"]
     for name in sorted(enumerations):
@@ -358,8 +391,11 @@ def _generated_text(
             f"{INDENT}type {_instance_name(name)} = enumeration({items});"
         )
     for name in sorted(definitions):
+        fields = definitions[name]
+        if name in flat_definitions:
+            continue
         lines.append(f"{INDENT}connector {name}")
-        for field in definitions[name]:
+        for field in fields:
             lines.append(f"{INDENT * 2}{_field_text(field)};")
         lines.append(f"{INDENT}end {name};")
         lines.append("")
@@ -394,6 +430,9 @@ def generate_modelica(
     component = reduction.component
     definitions = _port_definitions(component)
     enumerations = _enumerations(component)
+    flat_definitions = {
+        port.definition for port in component.ports if port_is_flat(port)
+    }
 
     output = Path(output_dir)
     within_parts = within.split(".") if within is not None else []
@@ -404,7 +443,7 @@ def generate_modelica(
         root / "package.order": _order_text(component),
         root / f"{INTERFACES}.mo": _interfaces_text(parent),
         root / f"{GENERATED}.mo": _generated_text(
-            parent, definitions, enumerations
+            parent, definitions, enumerations, flat_definitions
         ),
     }
     for depth in range(1, len(within_parts) + 1):

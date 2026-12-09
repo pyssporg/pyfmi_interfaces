@@ -50,6 +50,7 @@ from pyfmi_interfaces.core.model import (
     Reduction,
     UnitDefinition,
     Variable,
+    port_is_flat,
 )
 from pyfmi_interfaces.model_interface import ModelInterface
 
@@ -339,18 +340,23 @@ def _modelica_interface(
             re.M,
         )
     ]
-    ports = [
-        (
-            match.group(3),
-            match.group(2),
-            {"input ": "in", "output ": "out"}.get(match.group(1)),
+    ports = []
+    for match in re.finditer(
+        r"^  (input |output )?"
+        r"((?:Real|Integer|Boolean|String)|GeneratedInterfaces\.\w+)"
+        r" (\w+)(?:\([^)]*\))?;$",
+        text,
+        re.M,
+    ):
+        qualifier, type_name, name = match.group(1), match.group(2), match.group(3)
+        definition = (
+            None
+            if not type_name.startswith("GeneratedInterfaces.")
+            else type_name.split(".", 1)[1]
         )
-        for match in re.finditer(
-            r"^  (input |output )?GeneratedInterfaces\.(\w+) (\w+);$",
-            text,
-            re.M,
+        ports.append(
+            (name, definition, {"input ": "in", "output ": "out"}.get(qualifier))
         )
-    ]
     return parameters, ports
 
 
@@ -426,11 +432,15 @@ def test_five_representations_agree_on_one_variable_set(tmp_path: Path) -> None:
         for field in component.parameters
     ]
     assert modelica_ports == [
-        (port.name, port.definition, port.direction)
+        (
+            port.name,
+            None if port_is_flat(port) else port.definition,
+            port.direction,
+        )
         for port in component.ports
     ]
     modelica_count = _expanded(tuple(modelica_parameters)) + sum(
-        _expanded(connectors[definition])
+        1 if definition is None else _expanded(connectors[definition])
         for _, definition, _ in modelica_ports
     )
     assert modelica_count == len(python.variables)
@@ -604,7 +614,9 @@ def test_enum_units_and_auto_references_agree_across_all_five(
         tmp_path / "modelica" / "GeneratedInterfaces" / "Thermal_Interface.mo"
     ).read_text(encoding="utf-8")
     assert "type Mode = enumeration(Off, On);" in modelica_generated
-    assert 'Real value(unit="K", displayUnit="degC");' in modelica_generated
+    assert "connector Signal" not in modelica_generated
+    assert 'input Real u(unit="K", displayUnit="degC");' in modelica_interface
+    assert 'output Real y(unit="K", displayUnit="degC");' in modelica_interface
     assert (
         'parameter Real temperature(unit="K", displayUnit="degC") = 273.15;'
         in modelica_interface

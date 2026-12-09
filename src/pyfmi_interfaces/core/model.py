@@ -307,6 +307,17 @@ def port_variables(port: PortGroup) -> tuple[Variable, ...]:
     return tuple(variables)
 
 
+def port_is_flat(port: PortGroup) -> bool:
+    """Whether a port reduces to one scalar named after the port itself.
+
+    This is the single flat-port rule every representation uses: a port is flat
+    exactly when it contributes one variable and that variable's name is the
+    port name, equivalently a single ``value`` field with no array extent.
+    """
+    variables = port_variables(port)
+    return len(variables) == 1 and variables[0].name == port.name
+
+
 def _per_element(value: object, array: int | None) -> tuple[object | None, ...]:
     if array is None:
         return (value,)

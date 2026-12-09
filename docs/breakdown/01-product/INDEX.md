@@ -8,7 +8,7 @@ summary: Use cases, requirements, and the promised representations a consumer re
 ## Contents
 
 <!-- pb:index:start -->
-<!-- GENERATED FILE — do not edit. Regenerate with `pb registers`. -->
+<!-- GENERATED FILE — do not edit. Regenerate with `bdf registers`. -->
 - **CP-001** [Representation contract](artifact-contract.md) — Five peer representations share one caller-built reduction as their only model input; .fmu packaging is separate and delegates its archive.
 - **CP-002** [Variable model](variable-model.md) — The caller's reduction fixes one variable set, and every representation presents the same names, types, causality, starts, and value references, including producer-supplied enums and units; regeneration cannot add, drop, or rename a variable.
 - **CP-003** [Errors and refusals](errors-and-refusals.md) — Generation fails with a named refusal for an ambiguous static view or JSON-unsafe value, an unknown representation name, a naive clock, or invalid packaging input.

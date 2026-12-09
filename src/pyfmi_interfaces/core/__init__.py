@@ -31,6 +31,7 @@ from pyfmi_interfaces.core.model import (
     Variable,
     check_unique,
     parameter_variables,
+    port_is_flat,
     port_variables,
     resolve,
 )
@@ -89,6 +90,7 @@ __all__ = [
     "guid",
     "modelica_type",
     "parameter_variables",
+    "port_is_flat",
     "port_variables",
     "register",
     "representations",

@@ -17,7 +17,7 @@ The maintainer changing an emitter or the registry uses this node to see which c
 
 The `contract` marker owns one fault: two writers that should agree diverge while each stays internally valid. Four files carry it.
 
-- Every emitter accepts a caller-built `Reduction` and nothing else (`tests/test_reduction_inputs.py:123`); all five are generated from one reduction, modelDescription and the Python view agree on names, FMI types, causalities, value references, and starts, the C header and runtime agree on the value-reference set, and Modelica and the Python view agree on parameters, ports, and expanded scalar count (`tests/test_cross_artifact.py:474`).
+- Every emitter accepts a caller-built `Reduction` and nothing else (`tests/test_reduction_inputs.py:123`); all five are generated from one reduction, modelDescription and the Python view agree on names, FMI types, causalities, value references, and starts, the C header and runtime agree on the value-reference set, and Modelica and the Python view agree on parameters, ports, and expanded scalar count (`tests/test_cross_artifact.py:430`).
 - Each of the five is byte-identical across two runs from the same reduction and fixed clock, including the clockless Python view (`tests/test_cross_artifact.py:577`); the older C-header-only check remains at `tests/test_reduction_inputs.py:163`.
 - A naive generation clock is refused (`tests/test_cross_artifact.py:589`).
 - The C header's GUID macro equals the modelDescription `guid` over default, bare, and braced overrides (`tests/test_reduction_inputs.py:175`).

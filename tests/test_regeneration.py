@@ -252,7 +252,7 @@ def test_modelica_model_seam_survives_regeneration_to_changed_interface(
     model_path = package / "Scale.mo"
     edited = model_path.read_text(encoding="utf-8").replace(
         "// TODO: implement the equations of Scale.",
-        f"y.value = 2.0 * u.value;  {MODELICA_MARKER}",
+        f"y = 2.0 * u;  {MODELICA_MARKER}",
     )
     model_path.write_text(edited, encoding="utf-8")
 

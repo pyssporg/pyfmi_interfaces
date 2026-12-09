@@ -8,10 +8,10 @@ summary: Per-family emitters, the CLI, and the pyssp_standard API facts they rel
 ## Contents
 
 <!-- pb:index:start -->
-<!-- GENERATED FILE — do not edit. Regenerate with `pb registers`. -->
+<!-- GENERATED FILE — do not edit. Regenerate with `bdf registers`. -->
 - **INFO-005** [modelDescription generation](model-description.md) — model_description/document.py is the one emitter; it resolves the reduction, assembles a pyssp_standard FMI 2 document including enum and unit definitions, serializes, validates, and writes it.
 - **INFO-006** [C header generation](c-headers.md) — generate_c_headers writes one common header that compiles as C11 and C++17 plus the component header, with enumeration typedefs, C-visible writability and unit metadata, and a C++17 instance helper.
-- **INFO-007** [Modelica generation](modelica.md) — generate_modelica writes a configurable package, nested under any within path with minimal enclosing packages, with enumeration types, unit modifiers, undirected connectors, and the component's generated and implementer-owned models.
+- **INFO-007** [Modelica generation](modelica.md) — generate_modelica writes a configurable package, nested under any within path with minimal enclosing packages, with enumeration types, unit modifiers, flat scalar ports beside undirected connectors for structured ports, and the component's generated and implementer-owned models.
 - **INFO-008** [FMU packaging](packaging.md) — pyfmi_interfaces has no archive writer; FMU.stage and FMU.package own layout, validation, staging, and archive verification, and the CLI binds only the linux64 platform and FMI version.
 - **INFO-009** [CLI](cli.md) — The pyfmi entry point has one package subcommand, prints one written path per line, exits 1 on handled input errors, and leaves argument errors at argparse's exit 2.
 - **INFO-010** [pyssp_standard API facts](pyssp-standard-api.md) — The codec returns str, interface type and capabilities are both required, Boolean starts are text, enumeration and unit definitions pass through, ModelStructure indexes are 1-based, and package_archive normalizes modes and epoch; the pinned provider is experimental-pyssp-standard v0.9.4.dev0.

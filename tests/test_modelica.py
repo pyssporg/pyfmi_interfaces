@@ -489,8 +489,55 @@ def test_absent_units_and_enumerations_keep_the_previous_output(
 
     generated = (root / "GeneratedInterfaces.mo").read_text(encoding="utf-8")
     assert "type " not in generated
-    assert "Real value;" in generated
-    assert "Real value(" not in generated
+    assert "connector " not in generated
+    assert "Real value;" not in generated
     interface = (root / "Scale_Interface.mo").read_text(encoding="utf-8")
     assert "parameter Real gain = 2.0;" in interface
     assert "parameter Real gain(" not in interface
+    assert "input Real u;" in interface
+    assert "output Real y;" in interface
+    assert "input Real u(" not in interface
+
+
+def test_flat_and_structured_ports_coexist(tmp_path: Path) -> None:
+    """Drift caught: flattening one port drops or keeps the wrong declarations."""
+    component = Component(
+        name="Mixed",
+        doc=None,
+        parameters=(),
+        ports=(
+            PortGroup(
+                name="u",
+                definition="Signal",
+                direction="in",
+                causality="input",
+                fields=(Field("value", "Real"),),
+                doc=None,
+            ),
+            PortGroup(
+                name="y",
+                definition="Payload",
+                direction="out",
+                causality="output",
+                fields=(
+                    Field("level", "Real"),
+                    Field("enabled", "Boolean"),
+                ),
+                doc=None,
+            ),
+        ),
+        variables=(),
+    )
+
+    generate_modelica(_reduction(component), tmp_path)
+    root = tmp_path / "GeneratedInterfaces"
+
+    interface = (root / "Mixed_Interface.mo").read_text(encoding="utf-8")
+    assert "input Real u;" in interface
+    assert "output GeneratedInterfaces.Payload y;" in interface
+
+    generated = (root / "GeneratedInterfaces.mo").read_text(encoding="utf-8")
+    assert "connector Payload" in generated
+    assert "Real level;" in generated
+    assert "Boolean enabled;" in generated
+    assert "connector Signal" not in generated
