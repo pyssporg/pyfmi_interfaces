@@ -79,7 +79,7 @@ def _scale_component() -> Component:
                 description=None,
                 member="u.value",
                 start=0.0,
-                start_text="0",
+                start_text="0.0",
             ),
             Variable(
                 name="y",

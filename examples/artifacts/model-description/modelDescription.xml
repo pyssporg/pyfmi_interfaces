@@ -7,7 +7,7 @@
       <Real start="2.0" />
     </ScalarVariable>
     <ScalarVariable name="u" valueReference="1" causality="input">
-      <Real start="0" />
+      <Real start="0.0" />
     </ScalarVariable>
     <ScalarVariable name="y" valueReference="2" causality="output">
       <Real />

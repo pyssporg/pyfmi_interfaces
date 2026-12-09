@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 
 from pyfmi_interfaces.core.spelling import (
     DISCRETE_TYPES,
-    INPUT_START,
+    default_start,
     format_start,
 )
 
@@ -283,7 +283,7 @@ def port_variables(port: PortGroup) -> tuple[Variable, ...]:
             start = None
             start_text = None
             if causality == "input":
-                start = INPUT_START.get(field.type_name)
+                start = default_start(field.type_name)
                 start_text = format_start(field.type_name, start)
             variables.append(
                 Variable(

@@ -11,6 +11,7 @@ is. A new primitive is added once, here.
 from __future__ import annotations
 
 import re
+from math import isfinite
 
 #: FMI primitive name to C type used by the generated headers.
 C_TYPES = {
@@ -72,16 +73,41 @@ def modelica_type(type_name: str) -> str:
     return MODELICA_TYPES.get(type_name, type_name)
 
 
-def format_start(type_name: str, value: object) -> str:
-    """Format one neutral or authored start value as FMI start text."""
+def default_start(type_name: str) -> object | None:
+    """Neutral zero start FMI 2.0 requires on a writable input.
+
+    One table, one lookup: every producer that must supply a start for an
+    input without an authored value reads this instead of repeating the
+    primitive-to-zero map. An unknown primitive keeps ``None``.
+    """
+    return INPUT_START.get(type_name)
+
+
+def format_start(type_name: str, value: object | None) -> str | None:
+    """Format one typed start value as the FMI ``start`` text.
+
+    One spelling for every producer. The XML codec writes this text as the
+    attribute value, the C header and Modelica generator re-quote a String
+    themselves, and the generated Python view keeps it verbatim. A Real uses the
+    shortest decimal that round-trips to the same double; a String is raw, never
+    quoted, because quoting belongs to the consumer.
+    """
+    if value is None:
+        return None
     if type_name == "Boolean":
-        return "true" if value else "false"
+        if isinstance(value, str):
+            enabled = value.strip().lower() in ("true", "1")
+        else:
+            enabled = bool(value)
+        return "true" if enabled else "false"
     if type_name == "String":
-        escaped = str(value).replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{escaped}"'
+        return str(value)
     if type_name in ("Integer", "Enumeration"):
         return str(int(value))
-    return str(value)
+    number = float(value)
+    if not isfinite(number):
+        raise ValueError(f"non-finite floating point start: {value!r}")
+    return repr(number)
 
 
 def sanitize_identifier(text: str) -> str:

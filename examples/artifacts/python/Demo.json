@@ -82,7 +82,7 @@
         "description": null,
         "member": "u.value",
         "start": 0.0,
-        "start_text": "0",
+        "start_text": "0.0",
         "unit": null,
         "initial": null
       },
