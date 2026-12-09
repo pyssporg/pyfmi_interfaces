@@ -244,7 +244,7 @@ def _is_parameter_source(component: Component, stem: str) -> str:
     for variable in component.variables:
         if variable.causality != "parameter":
             continue
-        label = f"{upper_stem}_VR_{sanitize_identifier(variable.name)}"
+        label = f"{upper_stem}_VR_{sanitize_identifier(variable.c_name)}"
         lines.extend([f"    case {label}:", "      return true;"])
     lines.extend(["    default:", "      return false;", "  }", "}"])
     return "\n".join(lines)

@@ -24,6 +24,7 @@ from pyfmi_interfaces.core.model import (
     Reduction,
     Variable,
 )
+from pyfmi_interfaces.core.spelling import format_start
 
 pytestmark = pytest.mark.component
 
@@ -74,7 +75,7 @@ def _reduction() -> Reduction:
                 description=None,
                 member="u.value",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
             ),
             Variable(
                 name="y",

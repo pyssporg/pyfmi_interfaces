@@ -208,7 +208,7 @@ def _parameter_declarations(component: Component) -> list[str]:
     the caller authored.
     """
     parameters = {
-        variable.name: variable
+        variable.member: variable
         for variable in component.variables
         if variable.causality == "parameter"
     }
@@ -222,7 +222,7 @@ def _parameter_declarations(component: Component) -> list[str]:
     for field in component.parameters:
         members = field.members()
         variables = [
-            parameters.get(f"{field.name}{suffix}") for suffix, _ in members
+            parameters.get(member) for _, member in members
         ]
         values = [
             variable.start_text if variable is not None else None

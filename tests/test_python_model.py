@@ -28,6 +28,7 @@ from pyfmi_interfaces.core.model import (
     UnitDefinition,
     Variable,
 )
+from pyfmi_interfaces.core.spelling import format_start
 from pyfmi_interfaces.model_description.document import (
     FMI_VERSION,
     model_description_document,
@@ -119,7 +120,7 @@ def _scale_component() -> Component:
                 description=None,
                 member="u.value",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
             ),
             Variable(
                 name="y",

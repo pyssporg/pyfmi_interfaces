@@ -6,6 +6,7 @@ import pytest
 
 from pyfmi_interfaces.core import ExportIdentity
 from pyfmi_interfaces.core.identity import resolve_guid
+from pyfmi_interfaces.core.spelling import format_start
 from pyfmi_interfaces.model_interface import (
     InterfaceComponent,
     InterfaceVariable,
@@ -27,7 +28,7 @@ def _variable(name: str, value_reference: int) -> InterfaceVariable:
         causality="parameter",
         variability="fixed",
         start=0.0,
-        start_text="0",
+        start_text=format_start("Real", 0.0),
         unit=None,
         description=None,
         index=value_reference + 1,

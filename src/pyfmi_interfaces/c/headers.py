@@ -130,27 +130,21 @@ def _default_text(variable: Variable) -> str:
     return variable.start_text
 
 
-def _parameter_variable(component: Component, member: str) -> Variable | None:
-    """The parameter variable stored in ``member``, if any."""
-    for variable in component.variables:
-        if variable.causality == "parameter" and variable.member == member:
-            return variable
-    return None
-
-
-def _parameter_member(component: Component, field: Field) -> str:
+def _parameter_member(
+    component: Component,
+    field: Field,
+    parameters: dict[str, Variable],
+) -> str:
     """C++ member declaration for one parameter, with its default."""
     storage = c_type(field.type_name, cpp=True)
     name = _escape(field.name)
+    members = field.members()
     if field.array is None:
-        variable = _parameter_variable(component, field.name)
+        variable = parameters.get(members[0][1])
         default = IMPLICIT_DEFAULT if variable is None else _default_text(variable)
         return f"  {storage} {name} = {default};"
 
-    elements = [
-        _parameter_variable(component, f"{field.name}[{position}]")
-        for position in range(field.array)
-    ]
+    elements = [parameters.get(member) for _, member in members]
     if any(element is None for element in elements):
         return f"  {storage} {name}[{field.array}] = {IMPLICIT_DEFAULT};"
     values = ", ".join(_default_text(element) for element in elements)
@@ -328,8 +322,13 @@ def component_header(
             f"  {package}_VrMapping vr_map[{component.vr_count}] = {{}};",
         ]
     )
+    parameters = {
+        variable.member: variable
+        for variable in component.variables
+        if variable.causality == "parameter"
+    }
     for field in component.parameters:
-        lines.append(_parameter_member(component, field))
+        lines.append(_parameter_member(component, field, parameters))
     for port in component.ports:
         lines.append(f"  {package}_{port.definition} {_escape(port.name)} = {{}};")
     lines.extend(

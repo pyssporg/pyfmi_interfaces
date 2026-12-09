@@ -109,14 +109,13 @@ def model_description_document(
     )
 
     outputs = [Fmi2Unknown(index=variable.index) for variable in component.outputs]
-    if component.initial_unknowns is None:
-        initial_unknowns = [
-            Fmi2Unknown(index=variable.index) for variable in component.outputs
-        ]
-    else:
-        initial_unknowns = [
+    initial_unknowns = (
+        outputs
+        if component.initial_unknowns is None
+        else [
             Fmi2Unknown(index=index) for index in component.initial_unknowns
         ]
+    )
     return Fmi2ModelDescriptionDocument(
         root=Fmi2ElementInfo(tag="fmiModelDescription"),
         fmi_version=FMI_VERSION,
@@ -194,7 +193,6 @@ def render_model_description(
     include_generation_time: bool = True,
 ) -> str:
     """Serialize and validate the reduction's model description."""
-    reduction = resolve(reduction)
     document = model_description_document(
         reduction,
         generation_time=generation_time,
@@ -226,7 +224,6 @@ def generate_model_description(
     if generation_time is not None:
         format_generation_time(generation_time)
 
-    reduction = resolve(reduction)
     document = model_description_document(
         reduction,
         generation_time=generation_time,

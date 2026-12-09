@@ -52,6 +52,7 @@ from pyfmi_interfaces.core.model import (
     Variable,
     port_is_flat,
 )
+from pyfmi_interfaces.core.spelling import format_start
 from pyfmi_interfaces.model_interface import ModelInterface
 
 pytestmark = pytest.mark.contract
@@ -143,7 +144,7 @@ def _echo() -> Component:
                 description=None,
                 member="u.label",
                 start="",
-                start_text='""',
+                start_text=format_start("String", ""),
             ),
             Variable(
                 name="u.samples[0]",
@@ -155,7 +156,7 @@ def _echo() -> Component:
                 description=None,
                 member="u.samples[0]",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
             ),
             Variable(
                 name="u.samples[1]",
@@ -167,7 +168,7 @@ def _echo() -> Component:
                 description=None,
                 member="u.samples[1]",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
             ),
             Variable(
                 name="y",
@@ -540,7 +541,7 @@ def _metadata_component() -> Component:
                 index=None,
                 member="u.value",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
                 unit="K",
                 display_unit="degC",
             ),

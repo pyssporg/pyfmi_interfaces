@@ -26,6 +26,7 @@ from pyfmi_interfaces.core.model import (
     Reduction,
     Variable,
 )
+from pyfmi_interfaces.core.spelling import format_start
 
 pytestmark = pytest.mark.component
 
@@ -80,7 +81,7 @@ def _component(
                 description=None,
                 member="u.value",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
             ),
             Variable(
                 name="y",
@@ -372,7 +373,8 @@ def _enumeration_component() -> Component:
                 variability="fixed",
                 description=None,
                 member="mode",
-                start_text="1",
+                start=1,
+                start_text=format_start("Enumeration", 1),
                 declared_type="Mode",
             ),
             Variable(
@@ -382,7 +384,8 @@ def _enumeration_component() -> Component:
                 variability="discrete",
                 description=None,
                 member="u.mode",
-                start_text="0",
+                start=0,
+                start_text=format_start("Enumeration", 0),
                 declared_type="Mode",
             ),
         ),
@@ -447,7 +450,8 @@ def test_unit_and_display_unit_modifiers_are_emitted(tmp_path: Path) -> None:
                 variability="fixed",
                 description=None,
                 member="temperature",
-                start_text="273.15",
+                start=273.15,
+                start_text=format_start("Real", 273.15),
                 unit="K",
                 display_unit="degC",
             ),
@@ -458,7 +462,8 @@ def test_unit_and_display_unit_modifiers_are_emitted(tmp_path: Path) -> None:
                 variability=None,
                 description=None,
                 member="u.temperature",
-                start_text="0",
+                start=0.0,
+                start_text=format_start("Real", 0.0),
                 unit="K",
                 display_unit="degC",
             ),

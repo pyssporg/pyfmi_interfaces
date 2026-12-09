@@ -18,6 +18,7 @@ from pyfmi_interfaces.core import (
     UnitDefinition,
     Variable,
 )
+from pyfmi_interfaces.core.spelling import format_start
 from pyfmi_interfaces.model_description.document import render_model_description
 
 pytestmark = pytest.mark.component
@@ -146,7 +147,8 @@ def test_unit_and_initial_are_emitted_verbatim() -> None:
                 index=1,
                 description=None,
                 member="u",
-                start_text="1.5",
+                start=1.5,
+                start_text=format_start("Real", 1.5),
                 unit="K",
                 initial="exact",
             ),
@@ -184,7 +186,8 @@ def test_enumeration_and_unit_definitions_are_emitted() -> None:
                 index=None,
                 description=None,
                 member="mode",
-                start_text="1",
+                start=1,
+                start_text=format_start("Enumeration", 1),
                 declared_type="Mode",
             ),
             Variable(

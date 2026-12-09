@@ -21,6 +21,7 @@ from pyfmi_interfaces.core.model import (
     UnitDefinition,
     Variable,
 )
+from pyfmi_interfaces.core.spelling import format_start
 
 pytestmark = pytest.mark.component
 
@@ -51,7 +52,7 @@ def _string_reduction() -> Reduction:
                 description=None,
                 member="u.note",
                 start="",
-                start_text='""',
+                start_text=format_start("String", ""),
             ),
         ),
     )
@@ -159,7 +160,7 @@ def _enumeration_reduction() -> Reduction:
                 description=None,
                 member="u.level",
                 start=0.0,
-                start_text="0",
+                start_text=format_start("Real", 0.0),
                 unit="m",
                 display_unit="cm",
             ),

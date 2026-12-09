@@ -314,8 +314,10 @@ def port_is_flat(port: PortGroup) -> bool:
     exactly when it contributes one variable and that variable's name is the
     port name, equivalently a single ``value`` field with no array extent.
     """
-    variables = port_variables(port)
-    return len(variables) == 1 and variables[0].name == port.name
+    if len(port.fields) != 1:
+        return False
+    field = port.fields[0]
+    return field.name == "value" and field.array is None
 
 
 def _per_element(value: object, array: int | None) -> tuple[object | None, ...]:
