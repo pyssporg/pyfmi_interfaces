@@ -79,7 +79,7 @@ class Field:
 class Variable:
     """One FMI ScalarVariable, with its C member expression.
 
-    ``start`` is the authored typed value (the neutral ``INPUT_START`` value
+    ``start`` is the authored typed value (the neutral ``default_start`` value
     for an input); ``start_text`` is that value already formatted for FMI, so no
     generator formats a value. ``unit``, ``display_unit``, and ``initial`` are
     producer-supplied FMI attributes passed through verbatim; the library never
@@ -128,7 +128,13 @@ class Variable:
 
 @dataclass(frozen=True)
 class PortGroup:
-    """A port usage: its payload fields, attributes, and their FMI variables."""
+    """A port usage: its payload fields, attributes, and their FMI variables.
+
+    ``member_causalities`` and ``member_descriptions`` are optional per-field
+    overrides parallel to ``fields``, for a port whose members disagree on
+    direction or carry their own documentation. An absent or ``None`` entry
+    falls back to the port-level value.
+    """
 
     name: str
     definition: str
@@ -137,6 +143,8 @@ class PortGroup:
     fields: tuple[Field, ...]
     doc: str | None
     attributes: tuple[tuple[str, object], ...] = ()
+    member_causalities: tuple[str | None, ...] = ()
+    member_descriptions: tuple[str | None, ...] = ()
 
     @property
     def modelica_qualifier(self) -> str:
@@ -267,19 +275,35 @@ def parameter_variables(
 def port_variables(port: PortGroup) -> tuple[Variable, ...]:
     """Build the scalar variables a port contributes, one per field element.
 
-    A scalar ``value`` member takes the port name; every other member is named
-    ``<port>.<field>[i]``. ``out`` is an output; ``in``, ``inout``, and
-    undirected ports are inputs. Inputs carry the neutral start of their
-    primitive, outputs none.
+    A whole port that is flat (its only field is a non-array ``value``) is
+    named after the port; every other member is named ``<port>.<field>[i]``.
+    A field's causality comes from ``member_causalities`` when supplied, else
+    ``out`` is an output and every other direction an input; an input carries
+    the neutral start of its primitive, an output none. A field's description
+    comes from ``member_descriptions``, else the port doc.
     """
-    causality = "output" if port.direction == "out" else "input"
+    flat = port_is_flat(port)
+    base_causality = "output" if port.direction == "out" else "input"
     variables: list[Variable] = []
-    for field in port.fields:
+    for index, field in enumerate(port.fields):
+        causality = (
+            port.member_causalities[index]
+            if index < len(port.member_causalities)
+            and port.member_causalities[index] is not None
+            else base_causality
+        )
+        description = (
+            port.member_descriptions[index]
+            if index < len(port.member_descriptions)
+            and port.member_descriptions[index] is not None
+            else port.doc
+        )
         for suffix, member in field.members():
-            if field.name == "value" and not suffix:
-                name = port.name
-            else:
-                name = f"{port.name}.{field.name}{suffix}"
+            name = (
+                port.name
+                if flat
+                else f"{port.name}.{field.name}{suffix}"
+            )
             start = None
             start_text = None
             if causality == "input":
@@ -295,7 +319,7 @@ def port_variables(port: PortGroup) -> tuple[Variable, ...]:
                         if field.type_name in DISCRETE_TYPES
                         else None
                     ),
-                    description=port.doc,
+                    description=description,
                     member=f"{port.name}.{member}",
                     start=start,
                     start_text=start_text,
@@ -368,7 +392,8 @@ class Reduction:
     optional default experiment. A caller that already holds a ``Reduction`` can
     run any generator from that object alone. ``generation_tool`` is a
     producer-supplied ``generationTool`` string; ``None`` keeps the package's
-    default.
+    default. ``author``, ``version``, and ``number_of_event_indicators`` are
+    producer-supplied document metadata copied verbatim; ``None`` omits them.
     """
 
     component: Component
@@ -376,6 +401,9 @@ class Reduction:
     package: str
     experiment: Experiment | None = None
     generation_tool: str | None = None
+    author: str | None = None
+    version: str | None = None
+    number_of_event_indicators: int | None = None
 
 
 def resolve(reduction: Reduction) -> Reduction:

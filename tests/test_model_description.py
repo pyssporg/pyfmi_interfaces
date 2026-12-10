@@ -357,3 +357,41 @@ def test_defaults_leave_existing_document_unchanged() -> None:
         for u in root.findall("ModelStructure/InitialUnknowns/Unknown")
     ]
     assert initial == ["2"]
+
+
+def test_reduction_metadata_is_emitted() -> None:
+    """Drift caught: producer-supplied author/version/count are dropped."""
+    component = Component(
+        name="Meta",
+        doc=None,
+        parameters=(),
+        ports=(),
+        variables=(
+            Variable(
+                name="x",
+                type_name="Real",
+                causality="output",
+                variability=None,
+                value_reference=0,
+                index=1,
+                description=None,
+                member="x",
+            ),
+        ),
+        attributes=(),
+    )
+    reduction = Reduction(
+        component=component,
+        identity=ExportIdentity("Meta"),
+        package="",
+        author="pyssporg",
+        version="1.2.3",
+        number_of_event_indicators=0,
+    )
+
+    xml = render_model_description(reduction, generation_time=GENERATION_TIME)
+    root = ET.fromstring(xml)
+
+    assert root.attrib["author"] == "pyssporg"
+    assert root.attrib["version"] == "1.2.3"
+    assert root.attrib["numberOfEventIndicators"] == "0"

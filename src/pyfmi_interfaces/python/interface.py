@@ -258,6 +258,5 @@ __all__ = [
     "FORMAT",
     "FORMAT_VERSION",
     "build_model_interface",
-    "check_unique",
     "render_interface_json",
 ]

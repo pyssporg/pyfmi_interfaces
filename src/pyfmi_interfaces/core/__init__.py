@@ -44,12 +44,8 @@ from pyfmi_interfaces.core.representation import (
 )
 from pyfmi_interfaces.core.resources import fmi2_headers
 from pyfmi_interfaces.core.spelling import (
-    CPP_TYPES,
-    C_TYPES,
     DATA_TYPE_TAGS,
     DISCRETE_TYPES,
-    INPUT_START,
-    MODELICA_TYPES,
     c_type,
     default_start,
     format_start,
@@ -58,15 +54,11 @@ from pyfmi_interfaces.core.spelling import (
 )
 
 __all__ = [
-    "CPP_TYPES",
-    "C_TYPES",
     "DATA_TYPE_TAGS",
     "Annotation",
     "AnnotationError",
     "DEFAULT_GENERATION_TIME",
     "DISCRETE_TYPES",
-    "INPUT_START",
-    "MODELICA_TYPES",
     "Component",
     "Enumeration",
     "Experiment",

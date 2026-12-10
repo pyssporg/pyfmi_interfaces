@@ -23,6 +23,7 @@ from pyfmi_interfaces.core.model import (
     Variable,
     check_unique,
     parameter_variables,
+    port_variables,
     resolve,
 )
 
@@ -329,3 +330,42 @@ def test_without_variable_removes_one_name_and_refuses_a_missing_name() -> None:
     assert [v.name for v in trimmed.variables] == ["b"]
     with pytest.raises(ValueError, match="No variable named 'missing'"):
         component.without_variable("missing")
+
+
+def test_port_variables_honour_per_member_causality_and_description() -> None:
+    """Drift caught: a mixed port collapses every member to one causality."""
+    port = PortGroup(
+        name="sig",
+        definition="Mixed",
+        direction=None,
+        causality="input",
+        fields=(Field("in1", "Real"), Field("out1", "Real")),
+        doc="port doc",
+        member_causalities=("input", "output"),
+        member_descriptions=("in doc", "out doc"),
+    )
+
+    variables = port_variables(port)
+
+    assert [
+        (v.name, v.causality, v.description, v.start) for v in variables
+    ] == [
+        ("sig.in1", "input", "in doc", 0.0),
+        ("sig.out1", "output", "out doc", None),
+    ]
+
+
+def test_flat_port_rule_is_whole_port_not_per_member() -> None:
+    """Drift caught: a multi-field port names one member after the port."""
+    port = PortGroup(
+        name="u",
+        definition="Signal",
+        direction="in",
+        causality="input",
+        fields=(Field("value", "Real"), Field("extra", "Real")),
+        doc=None,
+    )
+
+    variables = port_variables(port)
+
+    assert [v.name for v in variables] == ["u.value", "u.extra"]

@@ -122,6 +122,8 @@ def model_description_document(
         model_name=identity.model_name,
         guid=resolve_guid(identity),
         description=component.doc or None,
+        author=reduction.author,
+        version=reduction.version,
         generation_tool=reduction.generation_tool or GENERATION_TOOL,
         generation_date_and_time=(
             format_generation_time(generation_time)
@@ -129,6 +131,7 @@ def model_description_document(
             else None
         ),
         variable_naming_convention="structured",
+        number_of_event_indicators=reduction.number_of_event_indicators,
         # Both fields are required: the codec emits the interface element only
         # when it has an interface type *and* its attributes.
         interface_type="CoSimulation",
