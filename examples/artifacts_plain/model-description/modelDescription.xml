@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<fmiModelDescription fmiVersion="2.0" modelName="Scale" guid="{f9f69d93-df75-5021-883a-efac00502b09}" generationTool="pyfmi_interfaces tooling" generationDateAndTime="2026-01-01T00:00:00Z" variableNamingConvention="structured">
+  <CoSimulation modelIdentifier="Scale" />
+  <DefaultExperiment startTime="0.0" stopTime="1.0" stepSize="0.1" />
+  <ModelVariables>
+    <ScalarVariable name="gain" valueReference="0" causality="parameter" variability="fixed">
+      <Real start="2.0" />
+    </ScalarVariable>
+    <ScalarVariable name="u" valueReference="1" causality="input" variability="continuous">
+      <Real />
+    </ScalarVariable>
+    <ScalarVariable name="y" valueReference="2" causality="output" variability="continuous">
+      <Real />
+    </ScalarVariable>
+  </ModelVariables>
+  <ModelStructure>
+    <Outputs>
+      <Unknown index="3" />
+    </Outputs>
+    <InitialUnknowns>
+      <Unknown index="3" />
+    </InitialUnknowns>
+  </ModelStructure>
+</fmiModelDescription>

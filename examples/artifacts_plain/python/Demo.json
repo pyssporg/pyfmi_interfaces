@@ -1,0 +1,75 @@
+{
+  "format": "pyfmi_interfaces.model-interface",
+  "format_version": 2,
+  "name": "Demo",
+  "fmi_version": "2.0",
+  "experiment": {
+    "start_time": 0.0,
+    "stop_time": 1.0,
+    "tolerance": null,
+    "step_size": 0.1
+  },
+  "generation_tool": null,
+  "component": {
+    "name": "Scale",
+    "model_name": "Scale",
+    "guid": "{f9f69d93-df75-5021-883a-efac00502b09}",
+    "doc": null,
+    "parameters": [
+      {
+        "name": "gain",
+        "type_name": "Real",
+        "array": null,
+        "base_index": 0
+      }
+    ],
+    "ports": [],
+    "variables": [
+      {
+        "name": "gain",
+        "data_type": "Real",
+        "causality": "parameter",
+        "variability": "fixed",
+        "value_reference": 0,
+        "index": 1,
+        "description": null,
+        "member": "gain",
+        "start": 2.0,
+        "start_text": "2.0",
+        "unit": null,
+        "initial": null
+      },
+      {
+        "name": "u",
+        "data_type": "Real",
+        "causality": "input",
+        "variability": "continuous",
+        "value_reference": 1,
+        "index": 2,
+        "description": null,
+        "member": "u",
+        "start": null,
+        "start_text": null,
+        "unit": null,
+        "initial": null
+      },
+      {
+        "name": "y",
+        "data_type": "Real",
+        "causality": "output",
+        "variability": "continuous",
+        "value_reference": 2,
+        "index": 3,
+        "description": null,
+        "member": "y",
+        "start": null,
+        "start_text": null,
+        "unit": null,
+        "initial": null
+      }
+    ],
+    "attributes": [],
+    "capabilities": [],
+    "initial_unknowns": null
+  }
+}

@@ -1,0 +1,3 @@
+within GeneratedInterfaces;
+package GeneratedInterfaces
+end GeneratedInterfaces;

@@ -6,19 +6,32 @@ From the workspace root, in the workspace venv:
 
 ```bash
 python repos/pyfmi_interfaces/examples/build_reduction_artifacts.py
+python repos/pyfmi_interfaces/examples/build_variables_artifacts.py
 ```
 
-## What it builds
+## What they build
 
-The script builds one `Reduction` by hand from one `Scale` component (`gain`
+Each script builds one `Reduction` for the same `Scale` component (`gain`
 parameter, input `u`, output `y`), then exports all five peer representations
 through the registry: model description, C headers, C++17 runtime sources, the
 Modelica package, and the typed Python model interface module with its canonical
 JSON view. `export_all` writes one directory per representation name and never
-compiles or packages an FMU. A clean run writes 19 files under
-`examples/artifacts/`.
+compiles or packages an FMU. A clean run writes 19 files under each artifact
+directory.
+
+- `build_reduction_artifacts.py` declares `u` and `y` as `Signal` ports and
+  writes `examples/artifacts/`.
+- `build_variables_artifacts.py` authors the same interface as plain
+  variables, with no ports, and writes `examples/artifacts_plain/`.
+
+The two trees share their file names, so `diff -r examples/artifacts
+examples/artifacts_plain` shows exactly what ports change: the JSON `ports`
+payload, the C member paths, and the Modelica connector declarations.
 
 ## Artifact map
+
+Same relative layout and file names under `examples/artifacts/` and
+`examples/artifacts_plain/`:
 
 | Path | What |
 | --- | --- |
@@ -56,11 +69,11 @@ repos/pyfmi_interfaces/examples/artifacts/python/Demo.json
 ## Provenance
 
 Those files are checked in as reference output so the representations can be
-read without running the example; `tests/test_examples.py` runs the script into
-a temporary directory and compares all 19 files byte-for-byte, so the checked-in
-copy cannot drift. The hook stubs, component model source, and implementer
-Modelica model are write-if-absent, so an in-place rerun does not reprint them.
-After a deliberate output change, refresh the copy with:
+read without running the examples; `tests/test_examples.py` runs each script
+into a temporary directory and compares all 19 files byte-for-byte, so the
+checked-in copies cannot drift. The hook stubs, component model source, and
+implementer Modelica model are write-if-absent, so an in-place rerun does not
+reprint them. After a deliberate output change, refresh the copies with:
 
 ```bash
 UPDATE_EXAMPLE_ARTIFACTS=1 python -m pytest tests/test_examples.py

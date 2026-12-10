@@ -26,9 +26,10 @@ python -m pytest tests/ -m static        # policy only
 - `tests/golden/<artifact>/<subject>/` — committed expected output, compared
   **byte for byte** by `tests/golden_utils.py`. A golden is not test output; it
   is a reviewed artifact.
-- `examples/artifacts/` — the committed output of the runnable example,
-  compared **byte for byte** by `tests/test_examples.py`. Its `README.md` is
-  provenance and is excluded from the comparison.
+- `examples/artifacts/` and `examples/artifacts_plain/` — the committed output
+  of the two runnable examples, compared **byte for byte** by
+  `tests/test_examples.py`. Each tree's `README.md` is provenance and is
+  excluded from the comparison.
 - `case.md` — the record next to each golden. It states the
   conversion, the requirement or fault the case guards, the level, the input,
   the expected bytes, the *independent* oracle, the comparison, what may be
@@ -55,7 +56,7 @@ The example artifacts are refreshed with their own flag:
 
 ```bash
 UPDATE_EXAMPLE_ARTIFACTS=1 python -m pytest tests/test_examples.py
-git diff examples/artifacts/
+git diff examples/artifacts examples/artifacts_plain/
 ```
 
 Both rewrites are refused whenever `CI` is set: `conftest.update_goldens()` and
