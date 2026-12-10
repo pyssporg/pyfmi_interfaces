@@ -5,20 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-10
 
 ### Added
 
-- The Python representation now writes a thin `<stem>.py` loader plus the
-  canonical `<stem>.json` form from one typed `Reduction` build. At import the
-  loader reads the sibling JSON, builds the immutable `ModelInterface` and
-  typed `ModelIndex` once, and exposes `MODEL_INTERFACE`, `MODEL_INDEX`,
-  `model_interface()`, and `model_index()`; it imports stdlib and
-  `pyfmi_interfaces.model_interface`, never `pyfmi_interfaces.core`, and needs
-  no FMU. The JSON schema is version 2 and spells variable data types as
-  `data_type`, while fields and parameters keep `type_name`. The loader is not
-  standalone: keep the `.py` and `.json` together. `include_reduction=True`
-  optionally adds a compatibility `reduction()` that lazily imports `core`.
+- A typed static model interface: `model_interface.py` defines `ModelInterface`,
+  `ModelIndex`, and the `Interface*` dataclasses as an immutable view of one
+  component, exported eagerly from the package root. The Python representation
+  now writes a thin `<stem>.py` loader plus the canonical `<stem>.json` form
+  from one typed `Reduction` build. At import the loader reads the sibling
+  JSON, builds the immutable `ModelInterface` and typed `ModelIndex` once, and
+  exposes `MODEL_INTERFACE`, `MODEL_INDEX`, `model_interface()`, and
+  `model_index()`; it imports stdlib and `pyfmi_interfaces.model_interface`,
+  never `pyfmi_interfaces.core`, and needs no FMU. The JSON schema is version 2
+  and spells variable data types as `data_type`, while fields and parameters
+  keep `type_name`. The loader is not standalone: keep the `.py` and `.json`
+  together. `include_reduction=True` optionally adds a compatibility
+  `reduction()` that lazily imports `core`.
+- The generated C++ runtime carries a runtime context: the component header
+  gains a `void* runtime_context` member and a `{stem}_VrInfo` value-reference
+  struct, and the runtime defines `{stem}_RuntimeContext`, a `{stem}_context()`
+  accessor, and string storage for the instance name.
+- Per-member port causality and reduction metadata, and Modelica flat
+  connectors with the `port_is_flat` core helper.
+- Core helpers: `Enumeration` and `UnitDefinition` model types,
+  `parameter_variables`, `port_variables`, `resolve`, `default_start`,
+  `format_start`, and `model_guid`.
+
+### Changed
+
+- The package root loads the static-interface types eagerly and defers the
+  representation exporters to a module `__getattr__`, so importing a generated
+  static view no longer imports `pyfmi_interfaces.core`.
+- FMI start values are normalized to one spelling in the core model and across
+  representations and test fixtures.
+
+### Removed
+
+- `generate_sysml`, the `sysml` representation, and the `pyfmi_sysml2` shim
+  package; SysML export belongs to `pyfmi_sysml`.
+- `select_component`, `component_guid` (replaced by `model_guid`), and the
+  `C_TYPES`, `CPP_TYPES`, `INPUT_START`, and `MODELICA_TYPES` spelling tables
+  from the core public surface.
 
 ## [0.6.0] - 2026-12-02
 

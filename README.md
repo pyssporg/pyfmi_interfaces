@@ -28,7 +28,7 @@ The distribution is `pyfmi-interfaces`; new code imports `pyfmi_interfaces`.
 
 The runtime dependency is a direct-URL wheel pinned to a sibling GitHub release
 (`experimental-pyssp-standard` v0.9.4.dev0), so the tag must exist before an
-install resolves. `pyfmi_interfaces` is version 0.6.0 and requires Python 3.11
+install resolves. `pyfmi_interfaces` is version 0.7.0 and requires Python 3.11
 or newer.
 
 ```bash

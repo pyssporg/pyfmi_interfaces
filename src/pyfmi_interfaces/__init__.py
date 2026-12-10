@@ -76,7 +76,7 @@ if TYPE_CHECKING:
     from pyfmi_interfaces.modelica import generate_modelica
     from pyfmi_interfaces.python import generate_python_model
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 #: Public authoring and exporter names, loaded on first attribute access.
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
